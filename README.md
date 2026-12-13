@@ -2,7 +2,7 @@
 
 **Paste any Stellar transaction and read, in plain English, exactly what it will do before anyone signs it.**
 
-![Networks: mainnet and testnet](https://img.shields.io/badge/Stellar-mainnet%20%7C%20testnet-2f5bd3) ![Integrations: Trustless Work and Reflector](https://img.shields.io/badge/integrations-Trustless%20Work%20%7C%20Reflector-1f7a3f) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5c6370) ![Hackathon: Build Your Bridge 2026](https://img.shields.io/badge/hackathon-Build%20Your%20Bridge%202026-8a5a00) ![Hackathon: Stellar Hacks Full Orbit](https://img.shields.io/badge/hackathon-Stellar%20Hacks%3A%20Full%20Orbit-8a5a00)
+[![ci](https://github.com/academiaseul/stellaros/actions/workflows/ci.yml/badge.svg)](https://github.com/academiaseul/stellaros/actions/workflows/ci.yml) ![Networks: mainnet and testnet](https://img.shields.io/badge/Stellar-mainnet%20%7C%20testnet-2f5bd3) ![Integrations: Trustless Work and Reflector](https://img.shields.io/badge/integrations-Trustless%20Work%20%7C%20Reflector-1f7a3f) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5c6370) ![Hackathon: Build Your Bridge 2026](https://img.shields.io/badge/hackathon-Build%20Your%20Bridge%202026-8a5a00) ![Hackathon: Stellar Hacks Full Orbit](https://img.shields.io/badge/hackathon-Stellar%20Hacks%3A%20Full%20Orbit-8a5a00)
 
 **Live:** https://stellaros.org · no sign-up, no wallet, works on a phone.
 
@@ -19,9 +19,9 @@ The website version runs entirely in your browser. There is no login and no wall
 
 To go further, paste a transaction of your own: build one in [Stellar Lab](https://lab.stellar.org) or copy the XDR a wallet or dapp asks you to sign. Choose its network, mainnet or testnet, before you click **Explain**. Nothing is signed or submitted, so this is safe with a real transaction.
 
-| A Trustless Work escrow deposit | US dollar values from Reflector |
-| --- | --- |
-| ![The Explainer on a Trustless Work escrow deposit](docs/screenshots/escrow.png) | ![US dollar values next to the exact amounts](docs/screenshots/usd-values.png) |
+| A Trustless Work escrow deposit | US dollar values, two price sources | Account checks |
+| --- | --- | --- |
+| ![The Explainer on a Trustless Work escrow deposit](docs/screenshots/escrow.png) | ![US dollar values next to the exact amounts, with both price sources](docs/screenshots/usd-values.png) | ![Account checks: the sequence number and what the signers mean](docs/screenshots/account-checks.png) |
 
 ## Where Stellar is used
 
@@ -240,7 +240,12 @@ The code is in `packages/cli` (70 tests against fake servers, no network).
 | `packages/cli` | The `stellaros-explain` command for scripts and AI agents. |
 | `apps/explain-web` | The web page and the optional Node server. Strict Content Security Policy; every value from a transaction is shown as text, never as HTML. |
 
-Checks: `npm run check` (TypeScript strict type check plus all tests, including property-based tests with fast-check).
+Checks:
+
+- `npm run check`: TypeScript strict type check plus all tests, including property-based tests with fast-check.
+- `npm run build && npm run check:static`: checks what would be published. The page must load exactly the script that was built, pinned by its hash. The Content Security Policy must allow no inline or eval'd code and no framing, with network access only to the four public RPC servers. And no Stellar secret key may appear in the output.
+
+GitHub Actions runs all of these on every push and pull request (`.github/workflows/ci.yml`), and Dependabot proposes dependency updates weekly.
 
 ## Build Your Bridge hackathon
 
@@ -256,6 +261,7 @@ This project is entered in **Build Your Bridge** (Stellar Chile, Stellar Türkiy
 - The library's asset-registry checks now also cover Stellar Asset Contract calls and escrow tokens; before, they ran only for classic operations. One existing corpus transaction changed as a result: a USDC transfer whose registry says the issuer can freeze balances now carries that caution, as a USDC payment already did.
 - A second example on the page: a deposit into a Trustless Work escrow.
 - This README's quick test, Stellar overview and screenshots.
+- Continuous integration: every push and pull request is type-checked, tested, built and its published files checked.
 - Optional US dollar values from the [Reflector](https://reflector.network/docs) price oracle, cross-checked between two public servers (see above), with a third example on the page: a mainnet payment of Circle USDC and XLM between made-up accounts, never submitted, to try them.
 
 ## Stellar Hacks: Full Orbit
