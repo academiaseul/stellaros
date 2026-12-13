@@ -2,7 +2,7 @@
 
 **Paste any Stellar transaction and read, in plain English, exactly what it will do before anyone signs it.**
 
-![Networks: mainnet and testnet](https://img.shields.io/badge/Stellar-mainnet%20%7C%20testnet-2f5bd3) ![Integrations: Trustless Work and Reflector](https://img.shields.io/badge/integrations-Trustless%20Work%20%7C%20Reflector-1f7a3f) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5c6370) ![Hackathon: Build Your Bridge 2026](https://img.shields.io/badge/hackathon-Build%20Your%20Bridge%202026-8a5a00)
+[![ci](https://github.com/academiaseul/stellaros-explainer/actions/workflows/ci.yml/badge.svg)](https://github.com/academiaseul/stellaros-explainer/actions/workflows/ci.yml) ![Networks: mainnet and testnet](https://img.shields.io/badge/Stellar-mainnet%20%7C%20testnet-2f5bd3) ![Integrations: Trustless Work and Reflector](https://img.shields.io/badge/integrations-Trustless%20Work%20%7C%20Reflector-1f7a3f) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5c6370) ![Hackathon: Build Your Bridge 2026](https://img.shields.io/badge/hackathon-Build%20Your%20Bridge%202026-8a5a00)
 
 **Live:** https://stellaros.org · no sign-up, no wallet, works on a phone.
 
@@ -94,7 +94,12 @@ There is also a small Node server version: `npm start`, then open http://127.0.0
 | `packages/money` | Exact amounts as integers and decimal strings. Floating-point numbers are never used for money. |
 | `apps/explain-web` | The web page and the optional Node server. Strict Content Security Policy; every value from a transaction is shown as text, never as HTML. |
 
-Checks: `npm run check` (TypeScript strict type check plus all tests, including property-based tests with fast-check).
+Checks:
+
+- `npm run check`: TypeScript strict type check plus all tests, including property-based tests with fast-check.
+- `npm run build && npm run check:static`: checks what would be published. The page must load exactly the script that was built, pinned by its hash. The Content Security Policy must allow no inline or eval'd code and no framing, with network access only to the two price servers. And no Stellar secret key may appear in the output.
+
+GitHub Actions runs all of these on every push and pull request (`.github/workflows/ci.yml`), and Dependabot proposes dependency updates weekly.
 
 ## Build Your Bridge hackathon
 
@@ -110,6 +115,7 @@ This project is entered in **Build Your Bridge** (Stellar Chile, Stellar Türkiy
 - The library's asset-registry checks now also cover Stellar Asset Contract calls and escrow tokens; before, they ran only for classic operations. One existing corpus transaction changed as a result: a USDC transfer whose registry says the issuer can freeze balances now carries that caution, as a USDC payment already did.
 - A second example on the page: a deposit into a Trustless Work escrow.
 - This README's quick test, Stellar overview and screenshots.
+- Continuous integration: every push and pull request is type-checked, tested, built and its published files checked.
 - Optional US dollar values from the [Reflector](https://reflector.network/docs) price oracle, cross-checked between two public servers (see above), with a third example on the page: a mainnet payment of Circle USDC and XLM between made-up accounts, never submitted, to try them.
 
 **AI assistance.** Most of this code was written by an AI coding assistant (Claude, by Anthropic), directed and reviewed by the team.

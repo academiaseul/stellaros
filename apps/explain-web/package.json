@@ -9,7 +9,8 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "build:static": "tsx build-static.ts",
-    "build": "tsx build-static.ts"
+    "build": "tsx build-static.ts",
+    "check:static": "tsx check-static.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.2.1",

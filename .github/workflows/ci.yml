@@ -1,0 +1,37 @@
+name: ci
+
+# Every push and pull request: a clean install, the type check and all tests,
+# the static build, and the checks on what the build would publish.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (exact versions from package-lock.json)
+        run: npm ci
+      - name: Type check and tests
+        run: npm run check
+      - name: Static build
+        run: npm run build
+      - name: Check the build (script hash, security policy, no secret keys)
+        run: npm run check:static
