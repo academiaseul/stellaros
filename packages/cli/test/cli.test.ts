@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Account, Asset, Keypair, Memo, Networks, Operation, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
-import { accountKey, trustlineKey, type Fetch } from '@stellaros/lookup';
+import { accountKey, CIRCLE_USDC, trustlineKey, type Fetch } from '@stellaros/lookup';
+import { both as bothOracles, oracleServer, type History } from '../../lookup/test/price-fakes.js';
 import { HELP, run, safeJson, VERSION, type RunIO } from '../src/run.js';
 
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
@@ -546,6 +547,192 @@ describe('hostile text cannot reach the terminal', () => {
   });
   it('the test text really is unsafe when printed as it is', () => {
     expect(unsafe.test(nasty)).toBe(true);
+  });
+});
+
+describe('--prices', () => {
+  const USDC = new Asset('USDC', CIRCLE_USDC);
+  const T = BigInt(NOW) - 100n;
+  const E14 = 10n ** 14n;
+  // 1 USDC = $1, 1 XLM = $0.125 on Reflector; RedStone a little apart.
+  const reflector: History = { XLM: { [T.toString()]: E14 / 8n }, USDC: { [T.toString()]: E14 } };
+  const redstone: History = { XLM: { [T.toString()]: 12_490_000n }, USDC: { [T.toString()]: 99_990_000n } };
+  const swap = (destMin: string, sendAsset: Asset = USDC) => tx([Operation.pathPaymentStrictSend({ sendAsset, sendAmount: '1000', destination: G(1), destAsset: Asset.native(), destMin })], { net: Networks.PUBLIC });
+  const oracles = (o: Parameters<typeof oracleServer>[1] = { redstone: { history: redstone } }, b: ReturnType<typeof oracleServer> = oracleServer(reflector, o)) => {
+    const a = oracleServer(reflector, o);
+    return { a, b, fetch: bothOracles(a, b) };
+  };
+  const priced = (args: string[], f: Fetch) => run(['--network', 'mainnet', '--prices', ...args], io(f));
+
+  it('prints the dollar values and both sources; a fair rate is exit 0', async () => {
+    const o = oracles();
+    const r = await priced([swap('7900').xdr], o.fetch);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('VERDICT: CLEAR - Fully explained. No warnings from the checks this tool can run without account context.');
+    expect(r.stdout).toContain('Input: transaction XDR (explained from its bytes; the prices went online)');
+    expect(r.stdout).toContain(`US dollar values\n  Operation 1: sends: 1000 USDC (issuer ${CIRCLE_USDC}): ≈ $1,000.00\n  Operation 1: delivers at least: 7900 XLM: ≈ $987.50\n  Maximum fee: 0.00001 XLM: under $0.01\n`);
+    expect(r.stdout).toContain('Exchange rate of operation 1 compared with the oracle rate: within 5% of it.');
+    expect(r.stdout).toContain('USDC: Reflector $1.0000 at 2027-01-15 07:58 UTC; RedStone $0.9999 at 2027-01-15 07:58 UTC; 0.01% apart (limit 0.50%).');
+    expect(r.stdout).toContain('through a.example and b.example; a price counts only when both servers return the same one.');
+    // Both servers, both oracles, both assets, and nothing else.
+    for (const s of [o.a, o.b]) expect([...s.asked].sort()).toEqual(['redstone decimals', 'redstone lastprice USDC', 'redstone lastprice XLM', 'reflector decimals', 'reflector lastprice USDC', 'reflector lastprice XLM']);
+  });
+
+  it('exit code 1 when the rate is more than 5% worse than the market, 2 when more than 25%; without --prices both are 0', async () => {
+    for (const [destMin, code, level] of [['7600', 0, 'clear'], ['7599.9999999', 1, 'review'], ['6000', 1, 'review'], ['5999.9999999', 2, 'block'], ['10', 2, 'block']] as const) {
+      const r = await priced(['--json', swap(destMin).xdr], oracles().fetch);
+      expect([destMin, r.code, JSON.parse(r.stdout).verdict.level]).toEqual([destMin, code, level]);
+      expect((await run(['--network', 'mainnet', swap(destMin).xdr], io(offline()))).code).toBe(0);
+    }
+  });
+
+  it('a danger is in the verdict, in the reasons and under the dollar values', async () => {
+    const r = await priced([swap('10').xdr], oracles().fetch);
+    expect(r.code).toBe(2);
+    expect(r.stdout).toContain('VERDICT: BLOCK - 1 serious warning, from the price check: read it before signing.');
+    expect(r.stdout).toContain('  [DANGER] (operation 1) Sends 1000 USDC (about $1,000.00) and accepts as little as 10 XLM (about $1.25) for it: in the worst case allowed, 99.88% worse than the market rate. This is an estimate: it compares with Reflector\'s oracle prices (USDC $1.0000 at 2027-01-15 07:58 UTC, XLM $0.1250 at 2027-01-15 07:58 UTC), not with what the exchange offers now. [PRICE_WORSE_THAN_MARKET]');
+    expect(r.stdout).toContain('Warnings\n  None.'); // the Explainer's own list is unchanged
+  });
+
+  it('--json gains the documented "prices" object', async () => {
+    const r = await priced(['--json', swap('10').xdr], oracles().fetch);
+    const j = JSON.parse(r.stdout);
+    expect(Object.keys(j).sort()).toEqual(['explanation', 'explanationHash', 'input', 'network', 'prices', 'verdict', 'warnings']);
+    expect(j.verdict.reasons).toEqual([{ severity: 'danger', code: 'PRICE_WORSE_THAN_MARKET', message: expect.stringContaining('99.88% worse'), opIndex: 0 }]);
+    expect(Object.keys(j.prices).sort()).toEqual(['assets', 'guard', 'servers', 'sources', 'status', 'values']);
+    expect(j.prices.servers).toEqual([A, B]);
+    expect(j.prices.sources.map((s: { name: string }) => s.name)).toEqual(['Reflector', 'RedStone']);
+    expect(j.prices.status).toBe('ok');
+    expect(j.prices.assets[0]).toEqual({ ticker: 'USDC', status: 'two_sources', toleranceBp: '50', differenceBp: '1', first: { price: E14.toString(), decimals: 14, timestamp: T.toString() }, second: { price: '99990000', decimals: 8, timestamp: T.toString() } });
+    expect(j.prices.values[0]).toEqual({ where: 'Operation 1: sends', amount: '1000', asset: { kind: 'classic', code: 'USDC', issuer: CIRCLE_USDC }, ticker: 'USDC', usd: '1000.00', value: '≈ $1,000.00' });
+    expect(j.prices.guard).toEqual({ ran: true, compared: [0], notCompared: [], findings: [{ severity: 'danger', code: 'PRICE_WORSE_THAN_MARKET', opIndex: 0, text: j.verdict.reasons[0].message }] });
+    for (const key of ['"prices"', '"sources"', '"two_sources" | "one_source" | "sources_disagree" | "no_price"', '"secondUnavailable"', '"differenceBp"', '"usd"', '"guard"', '"notCompared"']) expect(HELP).toContain(key);
+  });
+
+  it('when the two sources disagree: no dollar value anywhere, both prices and times, the rate is not checked', async () => {
+    const far = { ...redstone, XLM: { [T.toString()]: 12_700_000n } }; // 1.6% above Reflector
+    const text = await priced([swap('10').xdr], oracles({ redstone: { history: far } }).fetch);
+    expect(text.code).toBe(1); // a caution: the rate could not be checked
+    expect(text.stdout).toContain('PRICE_CHECK_NOT_RUN');
+    expect(text.stdout).toContain('No US dollar values: the two price sources disagree on XLM, so none of their prices is used.');
+    expect(text.stdout).toContain('XLM: the two price sources disagree. Reflector $0.1250 at 2027-01-15 07:58 UTC; RedStone $0.1270 at 2027-01-15 07:58 UTC; 1.60% apart (limit 1.00%).');
+    expect(text.stdout).toContain('The exchange rates were not checked: the two price sources disagree.');
+    expect(text.stdout).not.toContain('≈');
+    const j = JSON.parse((await priced(['--json', swap('10').xdr], oracles({ redstone: { history: far } }).fetch)).stdout);
+    expect(j.prices.status).toBe('sources_disagree');
+    expect(j.prices.guard).toMatchObject({ ran: false, findings: [{ severity: 'caution', code: 'PRICE_CHECK_NOT_RUN', opIndex: 0 }] });
+    expect(j.prices.values.some((v: { usd?: string }) => v.usd !== undefined)).toBe(false);
+  });
+
+  it('when the second source has no price: the value is printed and labelled as from one source', async () => {
+    const r = await priced([swap('7900').xdr], oracles({}).fetch);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('≈ $1,000.00 (one source only)');
+    expect(r.stdout).toContain('One source only, not cross-checked against a second: RedStone has no price for USDC.');
+    const d = await priced([swap('10').xdr], oracles({}).fetch); // the rate is still checked, and the finding says one source
+    expect(d.code).toBe(2);
+    expect(d.stdout).toContain('; USDC and XLM from one source only)');
+  });
+
+  it('when the servers disagree about the second source, it is not used and the reason is printed', async () => {
+    const liar = oracleServer(reflector, { redstone: { history: { ...redstone, USDC: { [T.toString()]: 50_000_000n } } } });
+    const r = await priced(['--json', swap('7900').xdr], oracles(undefined, liar).fetch);
+    const usdc = JSON.parse(r.stdout).prices.assets.find((a: { ticker: string }) => a.ticker === 'USDC');
+    expect(usdc).toMatchObject({ status: 'one_source', secondUnavailable: 'The two servers disagree on the RedStone USDC price.' });
+    expect(usdc.second).toBeUndefined();
+  });
+
+  it('3: the first source cannot be read, or the servers disagree on it', async () => {
+    const liar = oracleServer({ ...reflector, XLM: { [T.toString()]: E14 } }, { redstone: { history: redstone } });
+    const r = await priced([swap('7900').xdr], oracles(undefined, liar).fetch);
+    expect(r).toMatchObject({ code: 3, stdout: '' });
+    expect(r.stderr).toContain('No US dollar values: The two servers disagree on the XLM price.');
+    expect((await priced([swap('7900').xdr], oracles(undefined, oracleServer(reflector, { fail: true })).fetch)).code).toBe(3);
+    expect((await priced([swap('7900').xdr], offline())).code).toBe(3);
+  });
+
+  it('3: mainnet only, and not for an account ID; neither goes online', async () => {
+    const f = offline();
+    const testnet = await run(['--prices', tx([pay()]).xdr], io(f));
+    expect(testnet.code).toBe(3);
+    expect(testnet.stderr).toContain('--prices works on mainnet only (this is testnet)');
+    expect((await run(['--prices', 'ab'.repeat(32)], io(f))).code).toBe(3);
+    const account = await run(['--network', 'mainnet', '--prices', G(1)], io(f));
+    expect(account.code).toBe(3);
+    expect(account.stderr).toContain('--prices is for a transaction, not for an account ID');
+    expect(f.calls).toEqual([]);
+  });
+
+  it('an offer is rate-checked: the asset on its other side is priced too, though it has no amount', async () => {
+    const offer = (op: Parameters<typeof tx>[0][number]) => tx([op], { net: Networks.PUBLIC }).xdr;
+    // Sell 1,000 XLM at 0.01 USDC each (market 0.125): the amount is in XLM only.
+    const o = oracles();
+    const r = await priced([offer(Operation.manageSellOffer({ selling: Asset.native(), buying: USDC, amount: '1000', price: '0.01' }))], o.fetch);
+    expect(r.code).toBe(2);
+    expect(r.stdout).toContain('VERDICT: BLOCK - 1 serious warning, from the price check: read it before signing.');
+    expect(r.stdout).toContain('[DANGER] (operation 1) Offers to sell XLM at 0.01 USDC each; the market rate is about 0.125 USDC for one XLM. That is 92.00% worse than the market for whoever signs.');
+    expect(r.stdout).not.toContain('was not checked');
+    for (const s of [o.a, o.b]) expect(s.asked).toContain('reflector lastprice USDC');
+    // Buy XLM paying 1/3 USDC each: the amount is in XLM again, and the price has no finite decimal.
+    const b = await priced(['--json', offer(Operation.manageBuyOffer({ selling: USDC, buying: Asset.native(), buyAmount: '1000', price: { n: 1, d: 3 } }))], oracles().fetch);
+    expect(b.code).toBe(2);
+    const j = JSON.parse(b.stdout);
+    expect(j.prices.assets.map((a: { ticker: string }) => a.ticker).sort()).toEqual(['USDC', 'XLM']);
+    expect(j.prices.guard).toMatchObject({ ran: true, compared: [0], notCompared: [], findings: [{ severity: 'danger', code: 'PRICE_WORSE_THAN_MARKET' }] });
+    // Selling 1,000,000 USDC at 0.00000009 XLM each: the price the SDK prints as "9e-8".
+    const tiny = await priced([offer(Operation.manageSellOffer({ selling: USDC, buying: Asset.native(), amount: '1000000', price: '0.00000009' }))], oracles().fetch);
+    expect(tiny.code).toBe(2);
+    expect(tiny.stdout).toContain('Offers to sell USDC at 0.00000009 XLM each');
+  });
+
+  it('a look-alike USDC is never priced, never rate-checked, and its name is not sent', async () => {
+    const o = oracles();
+    const r = await priced(['--json', swap('0.0000001', new Asset('USDC', G(4))).xdr], o.fetch);
+    const j = JSON.parse(r.stdout);
+    expect(j.prices.assets.map((a: { ticker: string }) => a.ticker)).toEqual(['XLM']);
+    expect(j.prices.values[0]).toMatchObject({ amount: '1000', value: 'not priced (only XLM and Circle USDC and EURC are priced)' });
+    expect(j.prices.values[0].usd).toBeUndefined();
+    expect(j.prices.guard).toEqual({ ran: true, compared: [], notCompared: [0], findings: [] });
+    expect(j.verdict.reasons.map((x: { code: string }) => x.code)).not.toContain('PRICE_WORSE_THAN_MARKET');
+    expect(o.a.asked.join(' ')).not.toContain('USDC');
+    // The same without --prices: the verdict comes from the Explainer alone.
+    expect(JSON.parse((await run(['--network', 'mainnet', '--json', swap('0.0000001', new Asset('USDC', G(4))).xdr], io(offline()))).stdout).verdict).toEqual(j.verdict);
+  });
+
+  it('for a hash: today\'s values, and the rate is not checked', async () => {
+    const t = swap('10');
+    const rpc = both({ txs: { [t.hash]: { status: 'SUCCESS', envelopeXdr: t.xdr, resultXdr: SUCCESS, ledger: 100, createdAt: NOW - 50 } } });
+    const o = oracles();
+    const f = ((url: string, init: Parameters<Fetch>[1]) => (init.body.includes('simulateTransaction') ? o.fetch(url, init) : rpc(url, init))) as Fetch;
+    const r = await priced([t.hash], f);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain('≈ $1,000.00');
+    expect(r.stdout).toContain("The exchange rates were not checked: this transaction is already on the ledger, and today's prices say nothing about the market when it was recorded.");
+    expect(r.stdout).not.toContain('PRICE_WORSE_THAN_MARKET');
+  });
+
+  it('works together with --check-accounts, and both count in the verdict', async () => {
+    const t = swap('10');
+    const rpc = both({ ledger: {} }); // the source account does not exist: a danger from the account checks
+    const o = oracles();
+    const f = ((url: string, init: Parameters<Fetch>[1]) => (init.body.includes('simulateTransaction') ? o.fetch(url, init) : rpc(url, init))) as Fetch;
+    const r = await run(['--network', 'mainnet', '--prices', '--check-accounts', t.xdr], io(f));
+    expect(r.code).toBe(2);
+    expect(r.stdout).toMatch(/VERDICT: BLOCK - \d serious warnings \(\d from the account checks, 1 from the price check\): read them before signing\./);
+    expect(r.stdout).toContain('explained from its bytes; the account checks and the prices went online');
+  });
+
+  it('XDR without --prices or --check-accounts stays offline, on mainnet too', async () => {
+    const f = offline();
+    for (const args of [[swap('10').xdr], ['--json', swap('10').xdr]]) expect((await run(['--network', 'mainnet', ...args], io(f))).code).toBe(0);
+    expect(f.calls).toEqual([]);
+    expect(HELP).toContain('Offline by default: XDR and SEP-7 input make no network request unless --check-accounts or\n--prices is given.');
+  });
+
+  it('the help says what the servers see and that the numbers are estimates', () => {
+    expect(HELP).toContain('the servers see your IP address and those asset names,\n                             not the amounts, the accounts or the transaction itself.');
+    expect(HELP).toContain('numbers are estimates from oracle prices at the time printed,\n                             not quotes.');
+    expect(HELP).toContain('prices   rpc.lightsail.network, soroban-rpc.mainnet.stellar.gateway.fm (mainnet)');
   });
 });
 

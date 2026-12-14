@@ -4,6 +4,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { CIRCLE_USDC, type Fetch } from '@stellaros/lookup';
+import { oracleServer, type History } from '../../../packages/lookup/test/price-fakes.js';
 
 class FakeNode {
   hidden = false;
@@ -249,5 +251,93 @@ describe('the link while an earlier lookup is still out', () => {
     await answerNext({ sequence: 3 }); // then the link's own request fails
     expect($('error').hidden).toBe(false);
     expect($('error').textContent).toMatch(/returned no ledger number/);
+  });
+});
+
+describe('"Show US dollar values": two price sources and the exchange-rate check', () => {
+  const USDC = new Asset('USDC', CIRCLE_USDC);
+  const swap = (destMin: string) =>
+    new TransactionBuilder(new Account(kp(1).publicKey(), '100'), { fee: '100', networkPassphrase: Networks.PUBLIC })
+      .addOperation(Operation.pathPaymentStrictSend({ sendAsset: USDC, sendAmount: '1000', destination: kp(1).publicKey(), destAsset: Asset.native(), destMin }))
+      .setTimebounds(0, 1_893_456_000)
+      .build()
+      .toXDR();
+  /** Explain on mainnet, then click the button with these two servers answering. */
+  const show = async (xdr: string, redstone: History | undefined, far = false) => {
+    const t = (BigInt(Math.floor(Date.now() / 1000)) - 60n).toString(); // the page uses the real clock
+    const reflector: History = { XLM: { [t]: 10n ** 14n / 8n }, USDC: { [t]: 10n ** 14n } };
+    const second = redstone ?? { XLM: { [t]: far ? 12_800_000n : 12_490_000n }, USDC: { [t]: 99_990_000n } };
+    const s = oracleServer(reflector, { redstone: { history: second } });
+    const g = globalThis as Record<string, unknown>;
+    const before = g.fetch;
+    g.fetch = (url: string, init: Parameters<Fetch>[1]) => s.fetchFn(url, init);
+    try {
+      $('network').value = 'mainnet';
+      await explainText(xdr);
+      const asked = s.asked.length;
+      const button = $('usd').find('button')!;
+      expect(button.textContent).toBe('Show US dollar values');
+      expect($('usd').textContent).toContain('from two price oracles, Reflector and RedStone');
+      const verdictBefore = $('verdict').textContent;
+      button.click();
+      await tick();
+      return { asked, askedAfter: s.asked.length, verdictBefore };
+    } finally {
+      g.fetch = before;
+      $('network').value = 'testnet';
+    }
+  };
+
+  it('nothing is asked before the click; a fair rate leaves the verdict as it was', async () => {
+    const r = await show(swap('7900'), undefined);
+    expect(r.asked).toBe(0);
+    expect(r.askedAfter).toBe(12); // two servers × two oracles × (decimals + two assets)
+    expect($('verdict').textContent).toBe(r.verdictBefore);
+    expect($('verdict').className).toBe('verdict clear');
+    const usd = $('usd').textContent;
+    expect(usd).toContain('≈ $1,000.00');
+    expect(usd).toContain('≈ $987.50');
+    expect(usd).toContain('RedStone $0.9999');
+    expect(usd).toContain('Exchange rate of operation 1 compared with the oracle rate: within 5% of it.');
+    expect($('usd').find('button')).toBeUndefined();
+  });
+  it('a rate far worse than the market turns the verdict red and is listed in the panel', async () => {
+    const r = await show(swap('10'), undefined);
+    expect(r.verdictBefore).toMatch(/^Fully explained/);
+    expect($('verdict').className).toBe('verdict block');
+    expect($('verdict').textContent).toBe('1 serious warning, from the price check: read it before signing.');
+    expect($('usd').textContent).toContain('Danger (operation 1) Sends 1000 USDC (about $1,000.00) and accepts as little as 10 XLM (about $1.25) for it');
+    expect($('usd').textContent).toContain('PRICE_WORSE_THAN_MARKET');
+    expect($('warnings').textContent).toBe('None.'); // the Explainer's own list is unchanged
+  });
+  it('an offer far below the market is caught too: both of its assets are priced, though only one has an amount', async () => {
+    const offer = new TransactionBuilder(new Account(kp(1).publicKey(), '100'), { fee: '100', networkPassphrase: Networks.PUBLIC })
+      .addOperation(Operation.manageSellOffer({ selling: Asset.native(), buying: USDC, amount: '1000', price: '0.01' }))
+      .setTimebounds(0, 1_893_456_000)
+      .build()
+      .toXDR();
+    const r = await show(offer, undefined);
+    expect(r.asked).toBe(0);
+    expect(r.askedAfter).toBe(12); // USDC is asked for as well as XLM
+    expect(r.verdictBefore).toMatch(/^Fully explained/);
+    expect($('verdict').className).toBe('verdict block');
+    expect($('usd').textContent).toContain('Danger (operation 1) Offers to sell XLM at 0.01 USDC each');
+    expect($('usd').textContent).not.toContain('was not checked');
+  });
+  it('when the two sources disagree there is no dollar value and the verdict gains a caution', async () => {
+    const r = await show(swap('10'), undefined, true);
+    expect($('verdict').textContent).not.toBe(r.verdictBefore);
+    expect($('verdict').textContent).not.toMatch(/No warnings/);
+    expect($('usd').textContent).toContain('PRICE_CHECK_NOT_RUN');
+    const usd = $('usd').textContent;
+    expect(usd).toContain('No US dollar values: the two price sources disagree on XLM');
+    expect(usd).toContain('RedStone $0.1280');
+    expect(usd).toContain('The exchange rates were not checked: the two price sources disagree.');
+    expect(usd).not.toContain('≈');
+  });
+  it('when the second source has no price the value says it comes from one source', async () => {
+    await show(swap('7900'), {});
+    expect($('usd').textContent).toContain('≈ $1,000.00 (one source only)');
+    expect($('usd').textContent).toContain('One source only, not cross-checked against a second: RedStone has no price for USDC.');
   });
 });

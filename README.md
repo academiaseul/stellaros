@@ -8,13 +8,13 @@
 
 Paste a transaction (its XDR), a `web+stellar:tx` link or a transaction hash. The Explainer turns it into plain sentences: who pays whom, how much of which asset, which signer changes it makes, which threshold each part needs, and what could go wrong. Anything it cannot fully explain is marked, so you know not to sign blind.
 
-The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The page goes online in these cases only, each one your choice: when you paste a transaction hash, it fetches that transaction from two public servers; when you paste an account ID, it reads that account from the same two servers; when you click **Check the accounts**, it reads the accounts the transaction touches; when you click **Show US dollar values**, it reads prices for mainnet amounts, sending only which assets to price; and the link **Explain a transaction recorded on testnet a few seconds ago** asks one testnet server for a recent hash, then looks it up like any other. Each is described below, with what the servers see.
+The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The page goes online in these cases only, each one your choice: when you paste a transaction hash, it fetches that transaction from two public servers; when you paste an account ID, it reads that account from the same two servers; when you click **Check the accounts**, it reads the accounts the transaction touches; when you click **Show US dollar values**, it reads prices for mainnet amounts from two price oracles, sending only which assets to price (the priced assets with an amount, and both assets of an offer or a path payment); and the link **Explain a transaction recorded on testnet a few seconds ago** asks one testnet server for a recent hash, then looks it up like any other. Each is described below, with what the servers see.
 
 ## Test it in four steps
 
 1. Open **https://stellaros.org**.
 2. Under the input box, click **a deposit into a Trustless Work escrow**. You see the escrow's full terms (amount, receiver, every role, the platform fee, each milestone), the token transfer the deposit authorises, and a reminder to check the escrow's contract ID.
-3. Click **Circle USDC and XLM on mainnet**, then **Show US dollar values**. Each amount gets a dollar estimate from the Reflector oracle, read from two independent servers that must agree.
+3. Click **Circle USDC and XLM on mainnet**, then **Show US dollar values**. Each amount gets a dollar estimate from the Reflector oracle, read from two independent servers that must agree and compared with a second oracle, RedStone.
 4. Click **Explain a transaction recorded on testnet a few seconds ago**. The page fetches a real, live testnet transaction by its hash from two independent servers, checks that they agree and that the bytes have that hash, and explains it, with its result and ledger.
 
 To go further, paste a transaction of your own: build one in [Stellar Lab](https://lab.stellar.org) or copy the XDR a wallet or dapp asks you to sign. Choose its network, mainnet or testnet, before you click **Explain**. Nothing is signed or submitted, so this is safe with a real transaction.
@@ -33,6 +33,7 @@ To go further, paste a transaction of your own: build one in [Stellar Lab](https
 | Transaction lookup | A pasted transaction hash is read with `getTransaction` from two public RPC servers per network, run by different operators, and the hash is recomputed from the returned bytes (details below). |
 | Account state | Accounts, trustlines and data entries are read with `getLedgerEntries` from the same two servers per network, and shown only when both return the same entries. |
 | [Reflector](https://reflector.network/docs) | Prices from Reflector's mainnet oracle contract [`CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`](https://stellar.expert/explorer/public/contract/CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN), read through public Stellar RPC servers (`simulateTransaction`, read only). |
+| [RedStone](https://www.redstone.finance) | A second opinion on each price, from RedStone's mainnet oracle contract [`CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF`](https://stellar.expert/explorer/public/contract/CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF) (listed in the [Stellar docs under oracle providers](https://github.com/stellar/stellar-docs/blob/main/docs/data/oracles/oracle-providers.mdx)), read the same way through the same two servers. |
 
 **No secrets.** This repository holds no keys, API keys or passwords, and the page has no backend: it is static files with a strict Content Security Policy.
 
@@ -56,7 +57,7 @@ On the website, from the transaction alone:
 - **Which threshold each part needs** (low, medium or high), for every account whose authority the transaction uses.
 - **A transaction by its hash** (mainnet and testnet), when it was recorded in the last 7 days or so. Details below.
 - **Account checks, if you ask** (mainnet and testnet), and **any account by its ID.** A button reads the accounts the transaction touches from two servers and adds what it finds. Details below.
-- **US dollar values, if you ask** (mainnet only). A button under "What it does" fetches prices from [Reflector](https://reflector.network/docs), an on-chain price oracle on Stellar, and shows a dollar estimate beside each exact amount, never instead of it. Details below.
+- **US dollar values, if you ask** (mainnet only). A button under "What it does" fetches prices from [Reflector](https://reflector.network/docs), an on-chain price oracle on Stellar, and shows a dollar estimate beside each exact amount, never instead of it. Each price is compared with a second oracle, RedStone, and the exchange rates the transaction fixes are compared with the oracle rate. Details below.
 
 ### A transaction by its hash
 
@@ -84,15 +85,40 @@ A transaction alone does not say whether it will work. One click on **Check the 
 - **An account ID on its own.** Paste a `G…` address to see its balance, sequence number, home domain (its own claim), what it can do to holders of assets it issues, its signers and thresholds, and the same sentences.
 - **Limits.** The chain does not say who holds a key or on what device, so the rules about people and devices are not applied. For a transaction already on the ledger, the state is today's, not the state when it was recorded: each finding is then labelled "Today's state:", the verdict says so, and nothing is said about its sequence number or about accounts it created. Muxed destinations are checked by their base account. Contract (`C…`) destinations are not checked, and contract token balances are not read. For a fee-bump, the account paying the fee is read and listed like the signing accounts, labelled as paying the fee. What earlier operations do for later ones is followed for accounts (created, closed), trustlines (opened, removed) and their authorisation (given, taken away) only; other effects (a balance that an earlier operation fills or empties, a signer an earlier operation adds or removes, a trustline limit) are not. A claimable balance that is claimed or clawed back is named only by its ID, so its asset is not checked.
 
-### US dollar values from Reflector
+### US dollar values and the price guard
 
-- **Only when you click.** Until then the page makes no network request for prices. Its Content Security Policy allows exactly four outside addresses: the two mainnet servers below, which also look up mainnet hashes, and the two testnet servers that look up testnet hashes.
-- **Read from the chain.** Your browser asks two public Stellar RPC servers run by different operators ([Lightsail](https://rpc.lightsail.network/) and [Gateway](https://soroban-rpc.mainnet.stellar.gateway.fm)) to simulate a read of Reflector's mainnet oracle contract [`CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`](https://stellar.expert/explorer/public/contract/CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN) (`decimals`, `lastprice`, and `price` at a given time). Nothing is signed or submitted. The servers see your IP address and the asset names, never your transaction.
-- **Checked twice.** A price is shown only when both servers return exactly the same price for the same moment. If one server is a few minutes behind, the other is asked for its price at that same moment. If they disagree, either fails, or the price is more than 30 minutes old, the page shows no dollar values and says why.
-- **Exact assets only.** XLM, and USDC and EURC from Circle's issuing accounts. A token with the same code from another issuer is never priced, so a look-alike asset never gets a dollar value.
+- **Only when you ask.** On the page, a button; in the command, `--prices`. Until then no network request is made for prices. The page's Content Security Policy allows exactly four outside addresses: the two mainnet servers below, which also look up mainnet hashes, and the two testnet servers that look up testnet hashes. The second price source added no address.
+- **Two price sources, read from the chain.** Two public Stellar RPC servers run by different operators ([Lightsail](https://rpc.lightsail.network/) and [Gateway](https://soroban-rpc.mainnet.stellar.gateway.fm)) are asked to simulate a read of two oracle contracts on mainnet (`decimals`, `lastprice`, and `price` at a given time): Reflector's [`CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`](https://stellar.expert/explorer/public/contract/CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN) and RedStone's [`CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF`](https://stellar.expert/explorer/public/contract/CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF). The two are run by different operators with different signing keys; both take their prices from exchanges, so the markets behind them overlap. Nothing is signed or submitted. The servers see your IP address and the asset names, never your transaction.
+- **Each source checked on two servers.** A price counts only when both servers return exactly the same price for the same moment. If one server is behind, the other is asked for its price at that same moment, so the server that is behind (or claims to be) decides which of the oracle's real prices is used. To bound that, the two servers' latest prices may be stamped at most 10 minutes apart: about one update of the oracle. Beyond that the price is refused (for Reflector: no dollar values; for RedStone: one source only, with the reason). A price more than 30 minutes old, or stamped more than 5 minutes in the future, is not used.
+- **Reflector is required, RedStone is the second opinion.** Dollar values are computed from Reflector's price. If Reflector cannot be read, the servers disagree on it, or its price is too old, there are no dollar values and the reason is given, as before.
+- **When the two sources disagree, no dollar value is shown.** If RedStone's price is more than 1% from Reflector's for XLM, or more than 0.5% for USDC or EURC, no value is shown for any asset, and both prices are printed with their times. Why these limits: on 14 December 2026 we measured the two against each other on mainnet for about 100 minutes. XLM was at most 0.29% apart (median 0.10%), USDC at most 0.08% (a steady offset) and EURC at most 0.085%. The two oracles never stamp a price at the same second (Reflector every 5 minutes, RedStone every 5 to 10), so XLM needs room for a few minutes of market movement. The limits are about three times (XLM) and six times (USDC, EURC) the largest difference in that window, which was a calm one: in a fast market they can trip without either oracle being wrong, and then you see both prices instead of a value.
+- **When RedStone has no usable price, the value says so.** If RedStone has no price for an asset, its price is more than 30 minutes old, its contract cannot be read, or the two servers disagree about it, the value is shown with "(one source only)" and the reason. RedStone's EURC price is often hours old (3.4 hours when we measured), so EURC is usually a one-source value. RedStone alone never prices anything.
+- **Exact assets only.** XLM, and USDC and EURC from Circle's issuing accounts. A token with the same code from another issuer is never priced and never rate-checked, and its name is not sent.
 - **Exact arithmetic.** Amounts and prices are integers (bigint); the value is rounded half up to the cent. Prices are shown with their time, and every value is marked as an estimate.
 
-The code is in `apps/explain-web/src/prices.ts`, with tests against a fake server (agreement, one server behind, disagreement, wrong decimals, stale price, an unreachable server, look-alike assets, rounding).
+**The price guard: is this exchange rate far from the market?** With prices on, each rate the transaction fixes or bounds between two priced assets is compared with the rate from Reflector's prices:
+
+| Operation | What is compared |
+| --- | --- |
+| Path payment, strict receive | the most that may be spent (`sendMax`) against the amount delivered |
+| Path payment, strict send | the amount sent against the least that must arrive (`destMin`) |
+| Sell offer, passive sell offer | one unit sold against the price asked for it. The asset asked for is priced too, though the offer has no amount of it. |
+| Buy offer | the price paid against one unit bought. The asset paid with is priced too. |
+
+"Worse" is the share of the value given that does not come back, at oracle prices. More than 5% worse is a caution and more than 25% worse is a danger, both with the code `PRICE_WORSE_THAN_MARKET`; exactly 5% is no finding and exactly 25% is still a caution. The percentage printed in a finding is rounded up to the next hundredth, so a rate just beyond a threshold never prints as the threshold ("25.01% worse", never "25.00% worse", for a danger); when almost nothing comes back it reads "more than 99.99%". An offer more than 5% better than the market for the signer gets a note (`PRICE_BETTER_THAN_MARKET`): it is no risk to the signer, but it may never be taken. These findings are listed with the dollar values and count in the verdict like the account-check findings: the verdict then says, for example, "1 serious warning, from the price check". Without prices the verdict is exactly what it was.
+
+Limits of the guard, all stated in its output where they apply:
+
+- It is an estimate. It compares with an oracle price at the time printed, not with what the exchange offers at the moment of signing, and each finding says so.
+- For path payments it looks only at the worst case the transaction allows; the exchange may give a better rate. A limit tighter than the market is no finding: such a payment simply fails.
+- The comparison uses Reflector's price. RedStone's role is to stop everything when the two disagree; when an asset has one source only, the finding says so.
+- When the two sources disagree, no rate is checked, and every operation that fixes a rate gets a caution (`PRICE_CHECK_NOT_RUN`), so a skipped check never reads as a pass. In a fast market this caution can appear on an honest transaction.
+- For a transaction already on the ledger, dollar values use today's prices and no rate is checked: today's price says nothing about the market then.
+- An offer's price is compared exactly. In the transaction it is a fraction of two 32-bit integers; the Explainer shows it as a decimal rounded to 20 places (in exponent form such as `9e-8` below 0.000001). The guard recovers the fraction from that decimal: only one fraction with such integers lies within the rounding, and a test checks 400 prices against real transaction bytes. So an offer at exactly 25% worse is a caution even when its price has no finite decimal (1/6, 32/3), and an offer priced at 0.00000009 is compared like any other. No JavaScript number is involved. If a price could ever not be read, the output says that the rate was NOT checked; it is not passed over.
+- One of the two servers can still steer the result within limits: it can make the comparison use the oracle's previous price (up to 10 minutes older), and by answering wrongly about RedStone it can turn the second source off, which the output states as "one source only". It cannot invent a price: the other server must return the same one.
+- Both assets must be XLM, Circle USDC or Circle EURC. A rate against any other asset is not checked, and the output lists that operation as not checked. Liquidity pool deposits (which carry a price range) and contract calls are not checked.
+
+The code is in `packages/lookup/src/prices.ts`, shared by the page and the command. Tests against fake servers: 14 for reading one oracle (agreement, one server behind, disagreement, wrong decimals, stale price, an unreachable server, look-alike assets, rounding), 22 for the two sources (agreement, a difference beyond the limit, exactly at the limit, RedStone missing, stale, unreadable, or disputed between the servers, a server more than 10 minutes behind, a price stamped in the future) and 47 for the guard (each operation type in both directions at exactly 5% and 25% and one unit beyond, the note, look-alike assets, offer prices below 0.0000001 and without a finite decimal, which prices are asked for, the figures printed, the verdict).
 
 The library (`packages/explainer`) does more when a program passes it account details it has looked up on the network:
 
@@ -126,6 +152,7 @@ npm ci
 npx stellaros-explain <transaction XDR>                    # offline
 npx stellaros-explain 'web+stellar:tx?xdr=...'             # a SEP-7 link, offline
 npx stellaros-explain --check-accounts <transaction XDR>   # also reads the accounts it touches
+npx stellaros-explain --network mainnet --prices <XDR>     # also US dollar values and the price guard
 npx stellaros-explain --network testnet <transaction hash> # looked up on two servers
 npx stellaros-explain --network mainnet <account ID>       # looked up on two servers
 echo <input> | npx stellaros-explain --json                # input on stdin, JSON out
@@ -136,7 +163,9 @@ npx stellaros-explain --json -- "$INPUT"                   # input you do not co
 
 `--network` is `mainnet` or `testnet`. Without it the command uses testnet; a SEP-7 link carries its own network (mainnet when it names none), and a different `--network` with such a link is refused. Check the "Network" line: the same bytes explained for the wrong network have a different transaction hash.
 
-**Offline unless asked.** Transaction XDR and SEP-7 links are explained on your machine with no network request, unless you add `--check-accounts`. With it, the two servers see your IP address, the account IDs and which asset each destination is checked for, but not the amounts, the memo or the transaction itself. A transaction hash or an account ID cannot be explained without the network: those are read from the same two public servers per network as the web page, and nothing is shown unless both agree. A test checks that XDR input makes zero requests.
+**Offline unless asked.** Transaction XDR and SEP-7 links are explained on your machine with no network request, unless you add `--check-accounts` or `--prices`. With `--check-accounts`, the two servers see your IP address, the account IDs and which asset each destination is checked for, but not the amounts, the memo or the transaction itself. A transaction hash or an account ID cannot be explained without the network: those are read from the same two public servers per network as the web page, and nothing is shown unless both agree. Tests check that XDR input makes zero requests without those two options.
+
+**`--prices`** (mainnet only; exit code 3 on testnet or with an account ID) reads the two price oracles described under "US dollar values and the price guard" through the two mainnet servers, which see your IP address and the names of the priced assets (those with an amount, and both assets of every offer and path payment), not the amounts, the accounts or the transaction. It prints the dollar value of each amount, both sources' prices with their times, and the price guard's findings. A rate more than 5% worse than the market makes the exit code 1, more than 25% makes it 2, through the same verdict function. If Reflector cannot be read or the servers disagree on it, the exit code is 3. If the two oracles disagree with each other, no value is printed, no rate is checked, `prices.status` is `"sources_disagree"` and the exit code is what it would be without `--prices`: a script that relies on the guard must check `prices.guard.ran`.
 
 **Exit codes**, so a script can decide without reading the text:
 
@@ -165,17 +194,40 @@ The level behind codes 0 to 2 comes from one function, `verdictFor` in `packages
   "warnings":        [ ... ],   // the warnings as shown; transactions only
   "onLedger":        { "status": "SUCCESS" | "FAILED", ... },   // only for a hash; also hash, matched, resultCode, ledger, closedAt, envelopeXdr, servers
   "accountChecks":   { ... },   // only with --check-accounts: servers, counts, latestLedger, findings, signing (each with its role: "signs", "pays the fee" or "signs and pays the fee")
+  "prices":          { ... },   // only with --prices; see below
   "account":         { ... }    // only for an account ID: address, exists, state, facts, servers
 }
 ```
+
+The `prices` object:
+
+```
+{
+  "servers": [ "...", "..." ],
+  "sources": [ { "name": "Reflector", "contract": "C..." }, { "name": "RedStone", "contract": "C..." } ],
+  "status":  "ok" | "sources_disagree",
+  "assets":  [ { "ticker": "XLM", "status": "two_sources" | "one_source" | "sources_disagree" | "no_price",
+                 "toleranceBp": "100",
+                 "first":  { "price": "12050000000000", "decimals": 14, "timestamp": "1797276900" },   // Reflector, when it has a price
+                 "second": { "price": "12046238", "decimals": 8, "timestamp": "1797277070" },          // RedStone, when usable
+                 "secondUnavailable": "why RedStone was not used",                                      // instead of "second"
+                 "differenceBp": "3" } ],                                                               // with "second"
+  "values":  [ { "where": "Operation 1: sends", "amount": "1000", "asset": { ... }, "ticker": "USDC", "usd": "1000.63", "value": "≈ $1,000.63" } ],
+  "guard":   { "ran": true, "notRun": "why not, when ran is false", "compared": [ 0 ], "notCompared": [ ],
+               "unreadable": [ ],   // only when an offer price could not be read: that rate was not checked
+               "findings": [ { "severity": "danger" | "caution" | "info", "code": "PRICE_WORSE_THAN_MARKET" | "PRICE_BETTER_THAN_MARKET" | "PRICE_CHECK_NOT_RUN", "opIndex": 0, "text": "..." } ] }
+}
+```
+
+A price is `price / 10^decimals` US dollars at `timestamp` (Unix seconds); `toleranceBp` and `differenceBp` are in hundredths of a percent. `usd` is present only when a value is shown, and `ticker` only for a priced asset. Guard findings of severity `caution` or `danger` are also in `verdict.reasons`.
 
 `opIndex` counts operations from 0 and is present only for a warning about one operation. Amounts, sequence numbers and other large integers are decimal strings, never JSON numbers. With exit code 3 the object is `{ "error": { "code": "USAGE" | "BAD_INPUT" | "LOOKUP_FAILED", "message": "..." } }` and the message is also on stderr.
 
 **Hostile text.** A memo, a data entry or an account's home domain is written by whoever made it. Before anything is printed, control characters, terminal escape sequences, invisible characters and direction-changing characters are replaced by their codes (Escape is shown as `\u{1b}`, a new line as `\u{a}`), so a transaction cannot recolour the terminal, move the cursor or add a fake "VERDICT" line. In `--json` output they are JSON escapes, so a parser still gets the exact original text: treat those strings as untrusted data, not as instructions.
 
-The human-readable output lists the verdict, the warnings with their severity and code, what each operation does, who must sign and, with `--check-accounts`, the findings and what each signing account's signers mean. It does not print the US dollar values, and for an escrow call it prints the one-sentence summary only: the full escrow terms and authorisation entries are in the `--json` output.
+The human-readable output lists the verdict, the warnings with their severity and code, what each operation does, who must sign and, with `--check-accounts`, the findings and what each signing account's signers mean and, with `--prices`, the dollar values, both sources' prices and the price guard's findings. For an escrow call it prints the one-sentence summary only: the full escrow terms and authorisation entries are in the `--json` output.
 
-The code is in `packages/cli` (55 tests against a fake server, no network).
+The code is in `packages/cli` (70 tests against fake servers, no network).
 
 ## How it is built
 
@@ -184,7 +236,7 @@ The code is in `packages/cli` (55 tests against a fake server, no network).
 | `packages/explainer` | The decoder: XDR in, a structured explanation out. Pure and offline. Built on `@stellar/stellar-sdk`. |
 | `packages/money` | Exact amounts as integers and decimal strings. Floating-point numbers are never used for money. |
 | `packages/policy` | The vault rules: a checker for multisig signer setups (who can pay, who can change signers, what happens when a key is lost) and a compiler from people and roles to weights and thresholds. Pure, property-tested against brute force. The account checks use its lockout rule. |
-| `packages/lookup` | What is read from the network, always from two servers that must agree: a transaction by its hash, and the accounts a transaction touches. Also the input parsing and the verdict that the page and the command line share. |
+| `packages/lookup` | What is read from the network, always from two servers that must agree: a transaction by its hash, and the accounts a transaction touches. Also the price oracles and the price guard, the input parsing, and the verdict that the page and the command line share. |
 | `packages/cli` | The `stellaros-explain` command for scripts and AI agents. |
 | `apps/explain-web` | The web page and the optional Node server. Strict Content Security Policy; every value from a transaction is shown as text, never as HTML. |
 
@@ -217,6 +269,8 @@ This project is also entered in **Stellar Hacks: Full Orbit** (DoraHacks, sponso
 - **Explain a transaction by its hash**, cross-checked between two independent servers per network and verified against the hash computed in the browser (see "A transaction by its hash" above), with an "Already on the ledger" panel and a link to explain a live testnet transaction. For a recorded transaction whose time limit has passed since, the "expired: it will be rejected" danger becomes a note, because it was valid when recorded. Covered by 20 unit tests against a fake server: agreement, disagreement on bytes, result or ledger, a hash that doesn't match, a testnet transaction looked up as mainnet, fee-bumps, servers that fail, and the expiry note.
 - **Account checks, cross-checked between the two servers** (see "Account checks" above): destinations, trustlines, memo settings, issuers, the sequence number, signing weights, and what each signing account's signers mean; plus looking up any account by its ID. Covered by 122 unit tests against a fake server: agreement, a retry when one server is a ledger behind, lasting disagreement, a server that returns entries nobody asked for or another account's entry, decoding, each signer sentence, each finding, known and look-alike issuers, a fake USDC and an unknown issuer in every operation that can name an asset, what earlier operations set up for later ones and take away again, time limits and ledger limits, the minimum sequence number, fee-bumps, and that the Explainer turns what was found into its warnings. Ten more tests drive the page against slow servers, so a late answer for an earlier action can never reappear (the Explain button, the account checks, the recent-transaction link), and check the verdict's count against the two lists. In `packages/explainer`, 12 new tests cover the asset checks for operations other than payments; its golden corpus is unchanged.
 - **A command line for scripts and AI agents** (see "Command line" above), started on 14 December 2026: `stellaros-explain` takes transaction XDR, a SEP-7 link, a transaction hash or an account ID and answers with text or JSON and an exit code (0 clear, 1 review, 2 do not sign, 3 could not be done). XDR and SEP-7 links are explained offline. The verdict is one function shared with the web page, and text from a transaction cannot send escape sequences to the terminal. To make that sharing possible, the code that reads from the two servers moved out of the web app into `packages/lookup`; the page's behaviour and its Content Security Policy are unchanged. Covered by 55 unit tests for the command and 13 for the shared verdict and input parsing. For a transaction already on the ledger the verdict is worded as a record, and one that failed is never "clear". Tried for real on 14 December 2026 against the public servers: the testnet account-closing transaction in the table below (exit code 2, `ACCOUNT_MERGE`), and Circle's USDC issuing account on mainnet (exit code 0; four signers of weight 1, two needed).
+
+- **A second price source and a price guard** (see "US dollar values and the price guard" above), on 14 December 2026. The Reflector prices from Build Your Bridge are now compared with RedStone's oracle, read through the same two servers under the same two-server rule: no dollar value when the two oracles disagree, and a plain "one source only" when RedStone has no usable price. The exchange rates a transaction fixes (path payments, offers) are compared with the oracle rate and count in the shared verdict: more than 5% worse is a caution, more than 25% a danger. The command has a new `--prices` option with a `prices` object in its JSON. The price code moved from the web app into `packages/lookup` so the page and the command share it; the Content Security Policy is byte for byte the same. Covered by 88 new tests against fake servers: 22 for the two sources, 47 for the guard and the verdict, 15 for the command and 5 that drive the page. Tried for real on 14 December 2026 on mainnet through both servers, with transactions built for the test and never submitted: 1,000 USDC for at least 10 XLM was blocked (exit code 2, "99.88% worse than the market rate"), 1,000 USDC for at least 8,000 XLM was clear (exit code 0), an offer to sell 1,000 XLM at 0.01 USDC each was blocked ("91.71% worse than the market", XLM at $0.1205), an offer to sell USDC at 0.00000009 XLM each was blocked ("more than 99.99% worse"), an offer to buy XLM at 1/3 USDC each was blocked ("63.86% worse"), and RedStone's EURC price was more than 30 minutes old, so EURC was shown as one source only.
 
 **Brought over, not built, during Full Orbit.** On 14 December 2026 we copied `packages/policy` (the vault rules: 330 lines and 29 tests) from the larger private project this Explainer comes from, without its history. It existed before 14 December and is not part of what we submit as new work. We brought it over because the next feature, account checks ("who can sign for this account, and is that setup safe?"), builds on it: the account checks listed above use its lockout rule.
 

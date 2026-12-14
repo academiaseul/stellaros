@@ -4,26 +4,36 @@
  *
  * `run` is a pure function of its arguments and the three things it is handed (stdin, fetch, the
  * clock), so tests call it directly. It never signs and never submits. Transaction XDR and SEP-7
- * links are explained without any network request unless --check-accounts is given.
+ * links are explained without any network request unless --check-accounts or --prices is given.
  *
  * Everything written to stdout or stderr goes through `visible()` line by line (or, for --json,
  * through JSON escaping), so text taken from a transaction cannot send escape sequences to the
  * terminal or add lines of its own.
  */
 import { parseArgs } from 'node:util';
-import { explain, explanationHash, ExplainError, type Explanation, type Severity } from '@stellaros/explainer';
+import { assetLabel, explain, explanationHash, ExplainError, type Explanation, type Severity } from '@stellaros/explainer';
 import {
   accountVerdict,
+  tickersIn,
   checkAccounts,
   classifyInput,
   crossCheckedAccount,
   crossCheckedTransaction,
+  guardedPrices,
+  guardNotes,
   host,
   LookupError,
+  PRICE_SERVERS,
+  priceGuard,
+  priceNotes,
+  PriceError,
+  REDSTONE_ORACLE,
+  REFLECTOR_CEX_ORACLE,
   signerFacts,
   signingLine,
   asToday,
   TX_SERVERS,
+  valuesIn,
   verdictFor,
   visible,
   type AccountChecks,
@@ -33,6 +43,9 @@ import {
   type Input,
   type Net,
   type OnLedger,
+  type PriceGuard,
+  type PriceReport,
+  type ValueLine,
   type Verdict,
   type VerdictLevel,
 } from '@stellaros/lookup';
@@ -87,14 +100,29 @@ Options:
                              the servers see your IP address, the account IDs and which asset
                              each destination is checked for, but not the amounts, the memo or
                              the transaction itself.
+  --prices                   Mainnet only. Also read the latest US dollar prices of XLM and of
+                             Circle's USDC and EURC from two price oracles (Reflector and
+                             RedStone, each through two servers, which must agree), print the
+                             dollar values, and compare the exchange rates the transaction
+                             fixes (path payments, offers) with the oracle rate: more than 5%
+                             worse for the signer is a caution, more than 25% a danger
+                             (PRICE_WORSE_THAN_MARKET). No value is printed when the two
+                             oracles disagree; a value from one oracle only says so. Goes
+                             online: the servers see your IP address and those asset names,
+                             not the amounts, the accounts or the transaction itself. The
+                             numbers are estimates from oracle prices at the time printed,
+                             not quotes. For a hash, values use today's prices and the rates
+                             are not checked.
   --json                     Print one JSON object on stdout instead of text.
   -h, --help                 Show this help. Only on its own: with anything else, exit code 3.
   -V, --version              Show the version. Only on its own: with anything else, exit code 3.
 
-Offline by default: XDR and SEP-7 input make no network request unless --check-accounts is given.
+Offline by default: XDR and SEP-7 input make no network request unless --check-accounts or
+--prices is given.
 A hash or an account ID cannot be explained without the network. Servers used:
   mainnet  ${TX_SERVERS.mainnet.map(host).join(', ')}
   testnet  ${TX_SERVERS.testnet.map(host).join(', ')}
+  prices   ${PRICE_SERVERS.map(host).join(', ')} (mainnet)
 
 Exit codes:
   0  fully explained, nothing to flag
@@ -121,10 +149,26 @@ JSON output (--json), one object on one line:
     "onLedger": { "status": "SUCCESS" | "FAILED", "resultCode": "...", "ledger", "closedAt",
                   "hash", "matched", "envelopeXdr", "servers" },      only for a hash
     "accountChecks": { ... },    only with --check-accounts
+    "prices": {                  only with --prices
+      "servers": [ ... ], "sources": [ { "name", "contract" } ],
+      "status": "ok" | "sources_disagree",
+      "assets": [ { "ticker", "status": "two_sources" | "one_source" | "sources_disagree" | "no_price",
+                    "toleranceBp", "first"?: { "price", "decimals", "timestamp" },     Reflector
+                    "second"?: { ... }, "secondUnavailable"?: "...", "differenceBp"? } ],  RedStone
+      "values": [ { "where", "amount", "asset", "ticker"?, "usd"?: "2500.76", "value": "..." } ],
+      "guard": { "ran": true | false, "notRun"?: "...", "compared": [ opIndex ], "notCompared": [ opIndex ],
+                 "unreadable"?: [ opIndex ],    an offer price that could not be read: not checked
+                 "findings": [ { "severity", "code", "opIndex", "text" } ] } },
+      A price is price / 10^decimals US dollars at timestamp (Unix seconds). "usd" is present
+      only when a value is shown; guard findings of severity caution or danger are also in
+      verdict.reasons.
     "account": { ... } }         only for an account ID
   On exit code 3: { "error": { "code": "...", "message": "..." } }
   Large integers (amounts, sequence numbers) are decimal strings, never JSON numbers.
 `;
+
+/** A price for the JSON output: the ticker is already on the asset. */
+const bare = (p: { price: bigint; decimals: number; timestamp: bigint }) => ({ price: p.price, decimals: p.decimals, timestamp: p.timestamp });
 
 class Failure extends Error {
   constructor(
@@ -154,14 +198,20 @@ const LABEL: Record<Severity, string> = { danger: 'DANGER', caution: 'CHECK', in
 const factLines = (facts: readonly Fact[], indent = '  ') => facts.map((f) => `${indent}[${LABEL[f.severity]}] ${f.text}`);
 const utc = (unixSeconds: number) => `${new Date(unixSeconds * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 
-function transactionText(e: Explanation, v: ReturnType<typeof verdictFor>, input: Input, onLedger: OnLedger | undefined, checks: AccountChecks | undefined): string[] {
+interface Priced {
+  report: PriceReport;
+  guard: PriceGuard;
+  values: ValueLine[];
+}
+
+function transactionText(e: Explanation, v: ReturnType<typeof verdictFor>, input: Input, onLedger: OnLedger | undefined, checks: AccountChecks | undefined, priced: Priced | undefined): string[] {
   const out: string[] = [];
   out.push(`VERDICT: ${v.level.toUpperCase()} - ${v.text}`);
   out.push(`Network: ${e.network}`);
   out.push(
     input.kind === 'hash'
       ? 'Input: transaction hash (looked up on two servers)'
-      : `Input: ${input.kind === 'sep7' ? 'SEP-7 link' : 'transaction XDR'} (${checks ? 'explained from its bytes; the account checks went online' : 'explained offline: no network request was made'})`,
+      : `Input: ${input.kind === 'sep7' ? 'SEP-7 link' : 'transaction XDR'} (${checks || priced ? `explained from its bytes; ${[checks ? 'the account checks' : '', priced ? 'the prices' : ''].filter(Boolean).join(' and ')} went online` : 'explained offline: no network request was made'})`,
   );
   if (onLedger) {
     out.push('', 'On the ledger');
@@ -217,6 +267,13 @@ function transactionText(e: Explanation, v: ReturnType<typeof verdictFor>, input
       out.push(...factLines(a.facts, '    '));
     }
   } else if (input.kind !== 'hash') out.push('', 'Account checks: not run (add --check-accounts; it goes online).');
+
+  if (priced) {
+    out.push('', 'US dollar values');
+    for (const f of priced.guard.findings) out.push(`  [${LABEL[f.severity]}] (operation ${f.opIndex + 1}) ${f.text} [${f.code}]`);
+    for (const a of priced.values) out.push(`  ${a.where}: ${a.amount} ${assetLabel(a.asset)}: ${a.value}`);
+    for (const line of [...priceNotes(priced.report), ...guardNotes(priced.guard)]) out.push(`  ${line}`);
+  }
   return out;
 }
 
@@ -260,7 +317,7 @@ export async function run(argv: string[], io: RunIO): Promise<RunResult> {
         args: argv,
         allowPositionals: true,
         strict: true,
-        options: { network: { type: 'string' }, json: { type: 'boolean' }, 'check-accounts': { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'V' } },
+        options: { network: { type: 'string' }, json: { type: 'boolean' }, 'check-accounts': { type: 'boolean' }, prices: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'V' } },
       });
     } catch (err) {
       json = argv.includes('--json');
@@ -299,7 +356,11 @@ export async function run(argv: string[], io: RunIO): Promise<RunResult> {
       stderr: '',
     });
 
+    const mainnetOnly = (net: string) => {
+      if (o.prices && net !== 'mainnet') throw new Failure('BAD_INPUT', `--prices works on mainnet only (this is ${net}): testnet tokens have no market price. Nothing is explained.`);
+    };
     if (input.kind === 'account') {
+      if (o.prices) throw new Failure('USAGE', '--prices is for a transaction, not for an account ID. See --help.');
       const { address } = input;
       const servers = io.servers ?? TX_SERVERS[selected];
       const state = await online(`Could not look up that account on ${selected}`, () => crossCheckedAccount(address, selected, read()));
@@ -314,12 +375,14 @@ export async function run(argv: string[], io: RunIO): Promise<RunResult> {
     if (input.kind === 'hash') {
       const { hash } = input;
       network = selected;
+      mainnetOnly(network);
       onLedger = await online(`Could not look up that hash on ${selected}`, () => crossCheckedTransaction(hash, selected, read()));
       xdr = onLedger.envelopeXdr;
     } else {
       if (input.network !== 'mainnet' && input.network !== 'testnet') throw new Failure('BAD_INPUT', 'Only mainnet and testnet transactions are supported.');
       if (input.kind === 'sep7' && o.network !== undefined && o.network !== input.network) throw new Failure('BAD_INPUT', `The SEP-7 link is for ${input.network}, but --network says ${o.network}. Nothing is explained.`);
       network = input.network;
+      mainnetOnly(network);
       xdr = input.xdr;
     }
 
@@ -338,7 +401,19 @@ export async function run(argv: string[], io: RunIO): Promise<RunResult> {
       checks = await online(`Could not check the accounts on ${network}`, () => checkAccounts(first, network, { ...read(), recorded: !!onLedger, now }));
       e = explainWith(checks.context);
     }
-    const v = verdictFor(e, { ...(onLedger ? { onLedger } : {}), ...(checks ? { checks } : {}) });
+    let priced: Priced | undefined;
+    if (o.prices) {
+      const tickers = tickersIn(e); // both sides of every rate, not only the assets that have an amount
+      // The maximum fee is in XLM, so there is always at least XLM to price.
+      let report: PriceReport;
+      try {
+        report = await guardedPrices(tickers, { fetch: io.fetch, now: BigInt(now), signal: AbortSignal.timeout(25_000), ...(io.servers ? { servers: io.servers } : {}) });
+      } catch (err) {
+        throw new Failure('LOOKUP_FAILED', `No US dollar values: ${err instanceof PriceError ? err.message : 'the servers could not be reached.'}`);
+      }
+      priced = { report, guard: priceGuard(e, report, { recorded: !!onLedger }), values: valuesIn(e, report) };
+    }
+    const v = verdictFor(e, { ...(onLedger ? { onLedger } : {}), ...(checks ? { checks } : {}), ...(priced ? { prices: priced.guard } : {}) });
     const { warnings, ...verdict } = v;
     return done(
       v,
@@ -350,8 +425,23 @@ export async function run(argv: string[], io: RunIO): Promise<RunResult> {
         warnings,
         ...(onLedger ? { onLedger } : {}),
         ...(checks ? { accountChecks: { servers: checks.servers, counts: checks.counts, ...(checks.latestLedger !== undefined ? { latestLedger: checks.latestLedger } : {}), findings: checks.findings, signing: checks.signing } } : {}),
+        ...(priced
+          ? {
+              prices: {
+                servers: priced.report.servers,
+                sources: [
+                  { name: 'Reflector', contract: REFLECTOR_CEX_ORACLE },
+                  { name: 'RedStone', contract: REDSTONE_ORACLE },
+                ],
+                status: priced.report.disagree ? 'sources_disagree' : 'ok',
+                assets: priced.report.assets.map(({ first, second, ...rest }) => ({ ...rest, ...(first ? { first: bare(first) } : {}), ...(second ? { second: bare(second) } : {}) })),
+                values: priced.values.map(({ cents, ...a }) => ({ ...a, ...(cents !== undefined ? { usd: `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}` } : {}) })),
+                guard: priced.guard,
+              },
+            }
+          : {}),
       },
-      () => transactionText(e, v, input, onLedger, checks),
+      () => transactionText(e, v, input, onLedger, checks, priced),
     );
   } catch (err) {
     const f = err instanceof Failure ? err : new Failure('BAD_INPUT', `Unexpected error: ${(err as Error).message}`);

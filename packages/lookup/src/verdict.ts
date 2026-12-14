@@ -24,10 +24,17 @@
  *     "Today's state:" in the reasons, and the sentence says so instead of counting them as
  *     warnings "about what it does".
  * Whether it succeeded is `onLedger.status`, not the level.
+ *
+ * When prices were asked for, the exchange-rate check (prices.ts, priceGuard) adds its findings in
+ * the same way: a rate more than 5% worse than the oracle rate is a caution, more than 25% a
+ * danger, both with the code PRICE_WORSE_THAN_MARKET. They are listed with the US dollar values,
+ * and the sentence says how many of the serious warnings are there ("from the price check").
+ * Without prices nothing here changes.
  */
 import type { Explanation, Warning } from '@stellaros/explainer';
 import type { AccountChecks, AccountState, Fact } from './accounts.js';
 import { recordedWarnings, type OnLedger } from './lookup.js';
+import type { PriceGuard } from './prices.js';
 
 /** Put before each account-check finding of a transaction that is already on the ledger. */
 export const TODAY = "Today's state:";
@@ -38,7 +45,7 @@ export type VerdictLevel = 'clear' | 'review' | 'block';
 
 export interface VerdictReason {
   severity: 'caution' | 'danger';
-  /** Where it comes from: the Explainer's warning code, "NOT_FULLY_EXPLAINED", "TX_FAILED", "ACCOUNT_CHECK" or "ACCOUNT_NOT_FOUND". */
+  /** Where it comes from: the Explainer's warning code, "NOT_FULLY_EXPLAINED", "TX_FAILED", "ACCOUNT_CHECK", "ACCOUNT_NOT_FOUND" or "PRICE_WORSE_THAN_MARKET". */
   code: string;
   message: string;
   /** Zero-based operation index, when the warning is about one operation. */
@@ -58,7 +65,7 @@ const fromFacts = (facts: readonly Fact[], code: string): VerdictReason[] => fac
 
 export function verdictFor(
   e: Explanation,
-  opts: { /** Set for a transaction read from the ledger by its hash. */ onLedger?: Pick<OnLedger, 'status' | 'resultCode'>; checks?: Pick<AccountChecks, 'findings' | 'signing'> } = {},
+  opts: { /** Set for a transaction read from the ledger by its hash. */ onLedger?: Pick<OnLedger, 'status' | 'resultCode'>; checks?: Pick<AccountChecks, 'findings' | 'signing'>; /** The exchange-rate check, when prices were asked for. */ prices?: Pick<PriceGuard, 'findings'> } = {},
 ): Verdict & { /** The warnings to show: the Explainer's, adjusted for a recorded transaction. */ warnings: Warning[] } {
   const rec = opts.onLedger;
   const failed = rec?.status === 'FAILED';
@@ -72,14 +79,22 @@ export function verdictFor(
     // The Explainer's own PARTIAL_EXPLANATION warning says the same as NOT_FULLY_EXPLAINED above; it stays in the list as it is.
     ...warnings.flatMap((w): VerdictReason[] => (w.severity === 'info' ? [] : [{ severity: w.severity, code: w.code, message: w.message, ...(w.opIndex !== undefined ? { opIndex: w.opIndex } : {}) }])),
     ...fromFacts(found, 'ACCOUNT_CHECK').map((r) => (rec && !r.message.startsWith('"') ? { ...r, message: `${TODAY} ${r.message}` } : r)),
+    ...(opts.prices?.findings ?? []).flatMap((f): VerdictReason[] => (f.severity === 'info' ? [] : [{ severity: f.severity, code: f.code, message: f.text, opIndex: f.opIndex }])),
   ]);
   const serious = reasons.filter((r) => r.severity === 'danger' && r.code !== 'NOT_FULLY_EXPLAINED');
   const dangers = serious.length;
   const fromChecks = serious.filter((r) => r.code === 'ACCOUNT_CHECK').length;
   const level: VerdictLevel = partial || dangers ? 'block' : reasons.length ? 'review' : 'clear';
   const s = dangers === 1 ? '' : 's';
-  // How many serious warnings, and how many of them are listed under the account checks.
-  const count = fromChecks === 0 ? `${dangers} serious warning${s}` : fromChecks === dangers ? `${dangers} serious warning${s}, from the account checks` : `${dangers} serious warnings (${fromChecks} from the account checks)`;
+  const fromPrices = serious.filter((r) => r.code === 'PRICE_WORSE_THAN_MARKET').length;
+  // How many serious warnings, and how many of them are listed under the account checks or with the dollar values.
+  const elsewhere = [...(fromChecks ? [[fromChecks, 'the account checks'] as const] : []), ...(fromPrices ? [[fromPrices, 'the price check'] as const] : [])];
+  const count =
+    elsewhere.length === 0
+      ? `${dangers} serious warning${s}`
+      : elsewhere.length === 1 && elsewhere[0]![0] === dangers
+        ? `${dangers} serious warning${s}, from ${elsewhere[0]![1]}`
+        : `${dangers} serious warnings (${elsewhere.map(([n, where]) => `${n} from ${where}`).join(', ')})`;
   let text: string;
   if (rec) {
     // A record: nothing here can be signed any more, so no "before signing" and no "do not sign".
