@@ -1,0 +1,17 @@
+{
+  "name": "@stellaros/lookup",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "What the Explainer reads from the network, always from two servers that must agree: a transaction by its hash and the accounts a transaction touches. Also the shared input parsing and the one verdict used by the page and the command line.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.2.1",
+    "@stellaros/explainer": "0.1.0",
+    "@stellaros/money": "0.0.0",
+    "@stellaros/policy": "0.0.0"
+  }
+}

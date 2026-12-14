@@ -1,0 +1,253 @@
+/**
+ * The page's Explain button against slow servers. There is no browser here: a few lines of fake
+ * DOM (just what client.ts touches) and a fetch whose answers the test releases by hand.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+
+class FakeNode {
+  hidden = false;
+  disabled = false;
+  value = '';
+  className = '';
+  dataset: Record<string, string> = {};
+  kids: (FakeNode | string)[] = [];
+  listeners: Record<string, ((ev: unknown) => void)[]> = {};
+  constructor(
+    readonly tag: string,
+    private own = '',
+  ) {}
+  get textContent(): string {
+    return this.own + this.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join('');
+  }
+  set textContent(v: string) {
+    this.kids = [];
+    this.own = v;
+  }
+  append(...k: (FakeNode | string)[]) {
+    this.kids.push(...k);
+  }
+  replaceChildren(...k: (FakeNode | string)[]) {
+    this.own = '';
+    this.kids = k;
+  }
+  setAttribute() {}
+  removeAttribute() {}
+  remove() {}
+  querySelector() {
+    return null;
+  }
+  addEventListener(type: string, f: (ev: unknown) => void) {
+    (this.listeners[type] ??= []).push(f);
+  }
+  click() {
+    for (const f of this.listeners.click ?? []) f({ preventDefault() {} });
+  }
+  find(tag: string): FakeNode | undefined {
+    for (const k of this.kids) if (typeof k !== 'string') if (k.tag === tag) return k;
+    return undefined;
+  }
+}
+
+const byId = new Map<string, FakeNode>();
+const $ = (id: string) => byId.get(id) ?? byId.set(id, new FakeNode('div')).get(id)!;
+const ready: (() => void)[] = [];
+/** Requests that have not been answered yet, oldest first. */
+const waiting: { url: string; answer: (result: unknown) => void }[] = [];
+const tick = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const answerAll = async (result: unknown) => {
+  while (waiting.length) {
+    waiting.shift()!.answer(result);
+    await tick();
+  }
+};
+
+const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
+const payment = new TransactionBuilder(new Account(kp(1).publicKey(), '100'), { fee: '100', networkPassphrase: Networks.TESTNET })
+  .addOperation(Operation.payment({ destination: kp(2).publicKey(), asset: Asset.native(), amount: '10' }))
+  .setTimebounds(0, 1_893_456_000)
+  .build()
+  .toXDR();
+const explainText = async (text: string) => {
+  $('input').value = text;
+  $('go').click();
+  await tick();
+};
+
+beforeAll(async () => {
+  const g = globalThis as Record<string, unknown>;
+  g.Node = FakeNode;
+  g.document = {
+    getElementById: $,
+    createElement: (tag: string) => new FakeNode(tag),
+    createTextNode: (t: string) => new FakeNode('#text', t),
+    addEventListener: (_type: string, f: () => void) => ready.push(f),
+    querySelectorAll: () => [],
+  };
+  g.fetch = (url: string) => new Promise((resolve) => waiting.push({ url, answer: (result) => resolve({ ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: 1, result }) }) }));
+  await import('../src/client.js');
+  for (const f of ready) f();
+  $('network').value = 'testnet';
+});
+
+describe('a late answer for an earlier Explain', () => {
+  it('does not bring the earlier result back after a failed Explain', async () => {
+    await explainText(payment);
+    expect($('result').hidden).toBe(false);
+    expect($('verdict').textContent).toMatch(/^Fully explained/);
+    // Ask for the account checks of that transaction; the two servers are slow.
+    $('accounts').find('button')!.click();
+    await tick();
+    expect(waiting.map((w) => new URL(w.url).host).sort()).toEqual(['soroban-rpc.testnet.stellar.gateway.fm', 'soroban-testnet.stellar.org']);
+    // Meanwhile something that cannot be explained is pasted.
+    await explainText('this is not a transaction');
+    expect($('result').hidden).toBe(true);
+    expect($('error').hidden).toBe(false);
+    // Now the servers answer for the first transaction: nothing may change.
+    await answerAll({ entries: [], latestLedger: 10 });
+    expect($('result').hidden).toBe(true);
+    expect($('error').hidden).toBe(false);
+    expect($('error').textContent).toMatch(/Could not read that transaction/);
+  });
+  it('an explanation on screen never has an earlier error next to it', async () => {
+    await explainText('this is not a transaction');
+    expect($('error').hidden).toBe(false);
+    await explainText(payment);
+    expect($('result').hidden).toBe(false);
+    expect($('error').hidden).toBe(true);
+  });
+});
+
+describe('the Explain button', () => {
+  it('is usable again as soon as a newer Explain starts, and stays so when the old lookup ends', async () => {
+    const go = $('go');
+    await explainText('ab'.repeat(32)); // a transaction hash: the lookup waits for two servers
+    expect(go.disabled).toBe(true);
+    expect(go.textContent).toBe('Asking two servers…');
+    await explainText(payment); // explained at once, while the lookup is still out
+    expect(waiting).toHaveLength(2);
+    expect(go.disabled).toBe(false);
+    expect(go.textContent).toBe('Explain');
+    expect($('result').hidden).toBe(false);
+    await answerAll({ status: 'NOT_FOUND' }); // the old lookup ends: it changes nothing
+    expect(go.disabled).toBe(false);
+    expect(go.textContent).toBe('Explain');
+    expect($('result').hidden).toBe(false);
+    expect($('error').hidden).toBe(true);
+  });
+  it('the same when the newer Explain fails at once, and for an account lookup', async () => {
+    const go = $('go');
+    await explainText(kp(3).publicKey()); // an account ID
+    expect(go.disabled).toBe(true);
+    await explainText('   ');
+    expect(go.disabled).toBe(false);
+    expect(go.textContent).toBe('Explain');
+    expect($('error').hidden).toBe(false);
+    await answerAll({ entries: [], latestLedger: 10 });
+    expect(go.disabled).toBe(false);
+    expect($('account-result').hidden).toBe(true); // the late account answer is dropped
+  });
+});
+
+/** Answers the oldest waiting request only. */
+const answerNext = async (result: unknown) => {
+  waiting.shift()!.answer(result);
+  await tick();
+};
+const count = (text: string, word: string) => text.split(word).length - 1;
+
+describe('the "recorded on testnet a few seconds ago" link', () => {
+  const recentHash = 'cd'.repeat(32);
+  const listed = { transactions: [{ txHash: recentHash, status: 'SUCCESS', ledger: 990 }] };
+
+  it('fills in the hash it was given and looks it up like a pasted one', async () => {
+    await explainText(payment);
+    $('recent').click();
+    await tick();
+    expect(waiting).toHaveLength(1); // one testnet server is asked for a recent hash
+    await answerNext({ sequence: 1000 });
+    await answerNext(listed);
+    expect($('input').value).toBe(recentHash);
+    expect($('network').value).toBe('testnet');
+    expect(waiting).toHaveLength(2); // the hash is now looked up on two servers
+    await answerAll({ status: 'NOT_FOUND' });
+    expect($('error').hidden).toBe(false);
+  });
+  it('is dropped when the visitor does something else before the hash arrives', async () => {
+    $('recent').click();
+    await tick();
+    expect(waiting).toHaveLength(1);
+    // Meanwhile the visitor explains something else (an example link does the same: it fills the box and explains).
+    await explainText(payment);
+    expect($('verdict').textContent).toMatch(/^Fully explained/);
+    await answerNext({ sequence: 1000 });
+    await answerNext(listed);
+    // The late hash changes nothing: not the input box, not the result, and no lookup is started for it.
+    expect(waiting).toHaveLength(0);
+    expect($('input').value).toBe(payment);
+    expect($('result').hidden).toBe(false);
+    expect($('error').hidden).toBe(true);
+    expect($('verdict').textContent).toMatch(/^Fully explained/);
+    expect($('ledger-panel').hidden).toBe(true);
+  });
+  it('a late failure of that request does not put an error next to the newer result either', async () => {
+    $('recent').click();
+    await tick();
+    await explainText(payment);
+    await answerNext({ sequence: 3 }); // no usable ledger number: the request fails
+    expect($('error').hidden).toBe(true);
+    expect($('result').hidden).toBe(false);
+  });
+});
+
+describe('the verdict and the two lists it counts', () => {
+  it('says how many serious warnings are under the account checks, and the panel says where each list comes from', async () => {
+    await explainText(payment);
+    $('accounts').find('button')!.click();
+    await tick();
+    await answerAll({ entries: [], latestLedger: 10 }); // neither the source nor the destination exists
+    expect($('verdict').textContent).toBe('2 serious warnings (1 from the account checks): read them before signing.');
+    expect(count($('warnings').textContent, 'Danger')).toBe(1); // the Explainer's: the destination does not exist
+    expect($('warnings').textContent).toContain('DESTINATION_NOT_FOUND');
+    expect(count($('accounts').textContent, 'Danger')).toBe(1); // the account checks': the source does not exist
+    expect($('accounts').textContent).toContain("The Explainer's warnings above now use this state; the findings below are from the account checks.");
+    expect($('accounts').textContent).not.toContain('include what was found');
+    expect($('accounts').textContent).not.toContain("Today's state:");
+  });
+  it('for a transaction already on the ledger, each account-check finding is labelled as today\'s state', async () => {
+    const hash = Buffer.from(TransactionBuilder.fromXDR(payment, Networks.TESTNET).hash()).toString('hex');
+    await explainText(hash);
+    await answerAll({ status: 'SUCCESS', envelopeXdr: payment, resultXdr: 'AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=', ledger: 6_247_249, createdAt: '1797259900' });
+    expect($('verdict').textContent).toMatch(/^Already on the ledger: it succeeded\. Fully explained/);
+    $('accounts').find('button')!.click();
+    await tick();
+    await answerAll({ entries: [], latestLedger: 10 });
+    expect($('verdict').textContent).toBe(
+      'Already on the ledger: it succeeded. 2 serious warnings (1 from the account checks). The account checks describe the accounts as they are today, not as they were when it was recorded.',
+    );
+    expect($('accounts').textContent).toContain("Danger Today's state: Account ");
+    expect($('accounts').textContent).toContain('This is the state today, not when the transaction was recorded.');
+  });
+});
+
+describe('the link while an earlier lookup is still out', () => {
+  it('the click is the newer action: the earlier lookup\'s late answer is dropped, and the Explain button is free', async () => {
+    const hash = Buffer.from(TransactionBuilder.fromXDR(payment, Networks.TESTNET).hash()).toString('hex');
+    await explainText(payment);
+    await explainText(hash); // two servers are asked; they are slow
+    expect($('go').disabled).toBe(true);
+    $('recent').click();
+    await tick();
+    expect($('go').disabled).toBe(false);
+    expect(waiting).toHaveLength(3);
+    // The two servers answer the earlier lookup: it must not appear, the link was clicked after it.
+    await answerNext({ status: 'SUCCESS', envelopeXdr: payment, resultXdr: 'AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=', ledger: 6_247_249, createdAt: '1797259900' });
+    await answerNext({ status: 'SUCCESS', envelopeXdr: payment, resultXdr: 'AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=', ledger: 6_247_249, createdAt: '1797259900' });
+    expect($('ledger-panel').hidden).toBe(true);
+    await answerNext({ sequence: 3 }); // then the link's own request fails
+    expect($('error').hidden).toBe(false);
+    expect($('error').textContent).toMatch(/returned no ledger number/);
+  });
+});

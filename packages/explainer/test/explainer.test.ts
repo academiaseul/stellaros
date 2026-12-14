@@ -5,11 +5,14 @@ import {
   Claimant,
   Contract,
   Keypair,
+  LiquidityPoolAsset,
+  LiquidityPoolId,
   Memo,
   MuxedAccount,
   Networks,
   Operation,
   TransactionBuilder,
+  getLiquidityPoolId,
   nativeToScVal,
 } from '@stellar/stellar-sdk';
 import { explain, explanationHash, ExplainError, type ExplainContext } from '../src/index.js';
@@ -242,5 +245,60 @@ describe('explanationHash', () => {
     const tampered = structuredClone(a);
     tampered.operations[0]!.summary = tampered.operations[0]!.summary.replace(alice.publicKey(), bob.publicKey());
     expect(explanationHash(tampered)).not.toBe(explanationHash(a));
+  });
+});
+
+describe('asset checks apply to every operation that names an asset, not only to payments', () => {
+  const fake = new Asset('USDC', bob.publicKey());
+  const XLM = Asset.native();
+  const pool = new LiquidityPoolAsset(XLM, fake, 30);
+  const poolId = Buffer.from(getLiquidityPoolId('constant_product', pool.getLiquidityPoolParameters())).toString('hex');
+  const ctx: ExplainContext = { now: NOW, assets: [{ code: 'USDC', issuer: bob.publicKey(), verified: false, lookalikeOf: 'USDC issued by Circle', flags: { authRevocable: true } }] };
+  const ops = {
+    manageSellOffer: Operation.manageSellOffer({ selling: XLM, buying: fake, amount: '1', price: '1' }),
+    manageBuyOffer: Operation.manageBuyOffer({ selling: fake, buying: XLM, buyAmount: '1', price: '1' }),
+    createPassiveSellOffer: Operation.createPassiveSellOffer({ selling: XLM, buying: fake, amount: '1', price: '1' }),
+    'a path hop (strict send)': Operation.pathPaymentStrictSend({ sendAsset: XLM, sendAmount: '1', destination: alice.publicKey(), destAsset: XLM, destMin: '1', path: [fake] }),
+    'a path hop (strict receive)': Operation.pathPaymentStrictReceive({ sendAsset: XLM, sendMax: '1', destination: alice.publicKey(), destAsset: XLM, destAmount: '1', path: [fake] }),
+    'pool-share trustline': Operation.changeTrust({ asset: pool }),
+    allowTrust: Operation.allowTrust({ trustor: alice.publicKey(), assetCode: 'USDC', authorize: true, source: bob.publicKey() }),
+    setTrustLineFlags: Operation.setTrustLineFlags({ trustor: alice.publicKey(), asset: fake, flags: { authorized: false } }),
+    clawback: Operation.clawback({ asset: fake, amount: '1', from: alice.publicKey() }),
+    revokeTrustlineSponsorship: Operation.revokeTrustlineSponsorship({ account: alice.publicKey(), asset: fake }),
+  };
+  for (const [name, op] of Object.entries(ops)) {
+    it(`${name}: a look-alike is a danger, and what its issuer can do is said`, () => {
+      const x = build([op]).toXDR();
+      const e = explain({ xdr: x, network: 'testnet', context: ctx });
+      expect(e.warnings).toContainEqual({ code: 'ASSET_LOOKALIKE', severity: 'danger', message: `USDC (issuer ${bob.publicKey()}) looks like USDC issued by Circle but has a different issuer.`, opIndex: 0 });
+      expect(codes(e)).toContain('ASSET_REVOCABLE');
+      // An asset the context does not list is said to be unknown.
+      expect(codes(explain({ xdr: x, network: 'testnet', context: { now: NOW, assets: [] } }))).toContain('ASSET_UNKNOWN');
+      // Without asset context nothing is added, and the operations read the same either way.
+      const bare = explain({ xdr: x, network: 'testnet', context: { now: NOW } });
+      expect(codes(bare).filter((c) => c.startsWith('ASSET_') || c.startsWith('POOL_'))).toEqual([]);
+      expect(bare.operations).toEqual(e.operations);
+    });
+  }
+  it('names the same asset twice in one operation: one warning', () => {
+    const twice = Operation.pathPaymentStrictSend({ sendAsset: fake, sendAmount: '1', destination: alice.publicKey(), destAsset: XLM, destMin: '1', path: [fake, XLM, fake] });
+    const e = explain({ xdr: build([twice]).toXDR(), network: 'testnet', context: ctx });
+    expect(codes(e).filter((c) => c === 'ASSET_LOOKALIKE')).toHaveLength(1);
+  });
+  it('a pool named only by its ID: its assets are checked when the transaction names them, and said to be unread otherwise', () => {
+    const deposit = Operation.liquidityPoolDeposit({ liquidityPoolId: poolId, maxAmountA: '1', maxAmountB: '1', minPrice: '1', maxPrice: '2' });
+    const withdraw = Operation.liquidityPoolWithdraw({ liquidityPoolId: poolId, amount: '1', minAmountA: '1', minAmountB: '1' });
+    const revokeShares = Operation.revokeTrustlineSponsorship({ account: alice.publicKey(), asset: new LiquidityPoolId(poolId) });
+    const revokePool = Operation.revokeLiquidityPoolSponsorship({ liquidityPoolId: poolId });
+    for (const op of [deposit, withdraw, revokeShares, revokePool]) {
+      const alone = explain({ xdr: build([op]).toXDR(), network: 'testnet', context: ctx });
+      expect(alone.warnings).toContainEqual(expect.objectContaining({ code: 'POOL_ASSETS_NOT_READ', severity: 'caution', opIndex: 0, message: expect.stringContaining(poolId) }));
+      expect(codes(alone)).not.toContain('ASSET_LOOKALIKE');
+      // The pool's ID is a hash of its two assets and fee, so a trustline for its shares anywhere in the transaction names them.
+      const named = explain({ xdr: build([op, Operation.changeTrust({ asset: pool })]).toXDR(), network: 'testnet', context: ctx });
+      expect(named.warnings).toContainEqual(expect.objectContaining({ code: 'ASSET_LOOKALIKE', opIndex: 0 }));
+      expect(codes(named)).not.toContain('POOL_ASSETS_NOT_READ');
+      expect(codes(explain({ xdr: build([op]).toXDR(), network: 'testnet', context: { now: NOW } }))).toEqual([]);
+    }
   });
 });
