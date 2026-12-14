@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
@@ -93,5 +94,23 @@ describe('HTTP server', () => {
     expect(big.status).toBe(413);
     const get = await fetch(`${base}/api/explain`);
     expect(get.status).toBe(405);
+  });
+});
+
+describe('the static page says when it goes online', () => {
+  const file = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  it('the hint under the box names every case, the "recorded on testnet a few seconds ago" link among them', () => {
+    const build = file('build-static.ts');
+    const hint = /'(Decoded entirely in your browser\.[^']*)'/.exec(build)?.[1] ?? '';
+    for (const online of ['paste a transaction hash', 'an account ID', 'follow the “recorded on testnet a few seconds ago” link', 'US dollar values', 'account checks']) expect(hint).toContain(online);
+    // The build refuses a template without that link, or a page without the full hint.
+    expect(build).toContain(`!html.includes('follow the “recorded on testnet a few seconds ago” link')`);
+    expect(build).toContain(`!html.includes('id="recent">Explain a transaction recorded on testnet a few seconds ago</a>')`);
+    // The template has the sentence the build replaces and the link the hint speaks of.
+    const template = file('public/index.html');
+    expect(template).toContain('Nothing is signed, submitted or stored. No wallet connection.');
+    expect(template).toContain('id="recent">Explain a transaction recorded on testnet a few seconds ago</a>');
+    // client.ts lists the same cases at its top.
+    expect(file('src/client.ts')).toContain('the "recorded on testnet a few seconds ago" link asks one testnet server for a recent hash');
   });
 });

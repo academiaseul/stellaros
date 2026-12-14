@@ -8,9 +8,9 @@
 
 Paste a transaction (its XDR), a `web+stellar:tx` link or a transaction hash. The Explainer turns it into plain sentences: who pays whom, how much of which asset, which signer changes it makes, which threshold each part needs, and what could go wrong. Anything it cannot fully explain is marked, so you know not to sign blind.
 
-The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The page goes online in two cases only, both your choice: when you paste a transaction hash, it fetches that transaction from two public servers; and US dollar values for mainnet amounts go online only when you click their button, sending only which assets to price (see below).
+The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The page goes online in these cases only, each one your choice: when you paste a transaction hash, it fetches that transaction from two public servers; when you paste an account ID, it reads that account from the same two servers; when you click **Check the accounts**, it reads the accounts the transaction touches; when you click **Show US dollar values**, it reads prices for mainnet amounts, sending only which assets to price; and the link **Explain a transaction recorded on testnet a few seconds ago** asks one testnet server for a recent hash, then looks it up like any other. Each is described below, with what the servers see.
 
-## Test it in three steps
+## Test it in four steps
 
 1. Open **https://stellaros.org**.
 2. Under the input box, click **a deposit into a Trustless Work escrow**. You see the escrow's full terms (amount, receiver, every role, the platform fee, each milestone), the token transfer the deposit authorises, and a reminder to check the escrow's contract ID.
@@ -72,14 +72,17 @@ Paste a 64-character transaction hash instead of the XDR, choose its network and
 
 A transaction alone does not say whether it will work. One click on **Check the accounts** reads the live state it depends on and adds it to the explanation.
 
-- **Only when you click.** Your browser then asks the same two servers per network for ledger entries (`getLedgerEntries`): the signing accounts, each payment's destination, its trustline and its memo setting, and the issuer of every asset. They see your IP address and those account IDs, never the transaction.
+- **Only when you click.** Your browser then asks the same two servers per network for ledger entries (`getLedgerEntries`): the signing accounts (for a fee-bump, also the account paying the fee), each payment's destination, its trustline and its memo setting, the account a "create account" operation creates, the account that receives a closed account's XLM, and the issuer of every asset the transaction names. They see your IP address, those account IDs and which asset each destination is checked for, so they can tell who is likely paying whom in which asset. They do not see the amounts, the memo or the transaction itself.
 - **They must agree.** A result is shown only when both servers return exactly the same entries. They are asked up to three times, because one can be a ledger behind; if they still differ, or one fails, nothing is shown and the explanation stays as it was.
-- **What it adds to the warnings:** the destination does not exist; the destination has no trustline for the asset, or one the issuer has not authorised; the destination asks for a memo and the transaction has none; the issuer can freeze the asset or claw it back; the issuer does not exist.
-- **Sequence number:** already used, not valid yet (other transactions must go first), or the next one.
+- **What it adds:** the destination does not exist; the destination has no trustline for the asset, or one the issuer has not authorised; the destination asks for a memo and the transaction has none; the issuer can freeze the asset or claw it back; the issuer does not exist; a "create account" for an account that already exists; an account closed into one that does not exist.
+- **Two lists, one count.** What the Explainer can say once it has the state is in its **Warnings**; what only this step can find (a missing signing account, the sequence number, an unauthorised trustline) is listed under **Account checks**. The verdict counts both and says how many are in the second list: "2 serious warnings (1 from the account checks)".
+- **Whose asset it is.** Anyone can issue an asset with any code. On mainnet the tool knows two issuers, Circle's for USDC and EURC: an asset with one of those codes from another issuer is flagged as a look-alike (a danger), and every other asset is marked "not verified" (a caution), so an unknown issuer never gets the green verdict. That holds wherever a transaction names the asset: a payment, either side of an exchange offer, a hop of a conversion path, a trustline (also for the shares of a liquidity pool that holds it), a claimable balance, a freeze, an authorisation or a clawback. A test runs one transaction for each of these with a fake USDC and checks that none is "clear". A liquidity pool deposit or withdrawal names its pool only by an ID: when the same transaction also opens the trustline for that pool's shares, the pool's two assets are known and checked; otherwise a caution says they were not read. "Not verified" says only that this tool does not know the issuer; it reads no issuer's home domain. On testnet it knows no issuers, so every asset there is "not verified". A note says what "not verified" means, and only when such a warning is shown.
+- **Operations run in order.** When an earlier operation of the same transaction creates the account, opens the trustline or authorises it, the later one is not reported as failing: a note says "does not exist yet; this transaction creates it". What counts is the last state before each operation: if the transaction then closes that account, removes that trustline or takes the authorisation away again before the payment, the payment is reported as failing. An authorisation counts only when it comes from the asset's issuer. The transaction's own source account, and a fee-bump's fee account, must exist beforehand.
+- **Sequence number and timing:** already used, not valid yet (other transactions must go first), or the next one. A transaction that sets a minimum sequence number is checked by its own rule: the account must be at that number or above, and below the transaction's. "Can be submitted now" is said only when nothing else stands in the way: not when its time limit has passed, nor when its last ledger has (the servers say which ledger they are at; the lower of the two numbers is used), nor before its start time or first ledger. A start time or first ledger that has already come counts as met. A minimum age or ledger gap for the sequence number is not checked against the ledger, and the page says so.
 - **Who must sign, in numbers.** For each signing account: the weight the transaction needs and the weight of the signatures already attached.
-- **What the signers mean.** For each signing account, in sentences: who can pay alone, who can change the signers alone, the fewest signatures needed, and whether one lost key would lock the account. The lost-key check is the vault rules' lockout rule (`packages/policy`, rule C1) run on what the chain shows.
+- **What the signers mean.** For each signing account, in sentences: who can pay alone, who can change the signers alone, the fewest signatures needed, and whether one lost key would lock the account. The lost-key check is the vault rules' lockout rule (`packages/policy`, rule C1) run on what the chain shows. The sentences count ordinary keys only: a signer that is a pre-authorised transaction, a hash or a signed payload is named in a caution of its own, which says it is not counted. A payment needs the medium threshold and a signer change the high one, whichever account sends the transaction; the low threshold is needed in addition only from the account that sends it. So the sentences use medium and high, which is what a key can do through any transaction, and never understate who can act alone. When low is the larger, one more sentence says what sending its own transaction needs.
 - **An account ID on its own.** Paste a `G…` address to see its balance, sequence number, home domain (its own claim), what it can do to holders of assets it issues, its signers and thresholds, and the same sentences.
-- **Limits.** The chain does not say who holds a key or on what device, so the rules about people and devices are not applied. For a transaction already on the ledger, the state is today's, not the state when it was recorded. Contract (`C…`) and muxed destinations are checked by their base account only; contract token balances are not read.
+- **Limits.** The chain does not say who holds a key or on what device, so the rules about people and devices are not applied. For a transaction already on the ledger, the state is today's, not the state when it was recorded: each finding is then labelled "Today's state:", the verdict says so, and nothing is said about its sequence number or about accounts it created. Muxed destinations are checked by their base account. Contract (`C…`) destinations are not checked, and contract token balances are not read. For a fee-bump, the account paying the fee is read and listed like the signing accounts, labelled as paying the fee. What earlier operations do for later ones is followed for accounts (created, closed), trustlines (opened, removed) and their authorisation (given, taken away) only; other effects (a balance that an earlier operation fills or empties, a signer an earlier operation adds or removes, a trustline limit) are not. A claimable balance that is claimed or clawed back is named only by its ID, so its asset is not checked.
 
 ### US dollar values from Reflector
 
@@ -96,9 +99,9 @@ The library (`packages/explainer`) does more when a program passes it account de
 - the signature weight each account needs and the weight already signed;
 - a warning when a payment to an exchange that requires a memo (SEP-29) has none, or when the destination does not exist or has no trustline for the asset;
 - issued assets in Stellar Asset Contract calls that the transaction itself does not name (see above);
-- checks against an asset registry the program supplies (look-alikes of known assets, unverified issuers, issuers that can freeze balances or claw them back), for payments, token contract calls and escrow tokens.
+- checks against an asset registry the program supplies (look-alikes of known assets, unverified issuers, issuers that can freeze balances or claw them back), for every operation that names an asset (payments, exchange offers, conversion paths, trustlines, liquidity pool shares, claimable balances, authorisations, clawbacks), token contract calls and escrow tokens. Without a registry the output is the same as before.
 
-With account checks (above) the website now supplies the first two, and the issuer's freeze and clawback settings from the issuer's own account. It has no asset registry, so it does not judge look-alikes or verify issuers.
+With account checks (above) the website now supplies the first two, and the issuer's freeze and clawback settings from the issuer's own account. Its asset registry is two entries long (Circle's USDC and EURC on mainnet): look-alikes of those two are flagged, and every other issuer is marked "not verified", which is not a judgement of the asset.
 
 The output is regression-tested against a **golden corpus** of 22 transactions in `packages/explainer/corpus/`. Any change in an explanation fails the tests until it is reviewed.
 
@@ -114,6 +117,66 @@ npm run preview   # serves it at http://127.0.0.1:8790 with the same security he
 
 There is also a small Node server version: `npm start`, then open http://127.0.0.1:8787. In that version your transaction is sent to that local server to be decoded. It has an `/api/explain` endpoint, limited to 30 requests a minute per address.
 
+## Command line (for scripts and AI agents)
+
+The same Explainer as a command, `stellaros-explain`, for a script or an AI agent that is about to sign something and should read it first. It never signs and never submits.
+
+```bash
+npm ci
+npx stellaros-explain <transaction XDR>                    # offline
+npx stellaros-explain 'web+stellar:tx?xdr=...'             # a SEP-7 link, offline
+npx stellaros-explain --check-accounts <transaction XDR>   # also reads the accounts it touches
+npx stellaros-explain --network testnet <transaction hash> # looked up on two servers
+npx stellaros-explain --network mainnet <account ID>       # looked up on two servers
+echo <input> | npx stellaros-explain --json                # input on stdin, JSON out
+npx stellaros-explain --json -- "$INPUT"                   # input you do not control: after "--"
+```
+
+**Input you do not control.** Put `--` before it, or pipe it in. Everything after `--` is the input and is never read as an option. Without it, an input of `--version` would print the version and exit with code 0, which a script could take for "nothing to flag". Real input never starts with `-`: XDR is base64, a hash is hexadecimal, an account ID starts with `G` and a link with `web+stellar:`. `--help` and `--version` work only on their own; next to anything else they are an error (exit code 3). So exit code 0 without an explanation happens only for `--help` or `--version` given alone.
+
+`--network` is `mainnet` or `testnet`. Without it the command uses testnet; a SEP-7 link carries its own network (mainnet when it names none), and a different `--network` with such a link is refused. Check the "Network" line: the same bytes explained for the wrong network have a different transaction hash.
+
+**Offline unless asked.** Transaction XDR and SEP-7 links are explained on your machine with no network request, unless you add `--check-accounts`. With it, the two servers see your IP address, the account IDs and which asset each destination is checked for, but not the amounts, the memo or the transaction itself. A transaction hash or an account ID cannot be explained without the network: those are read from the same two public servers per network as the web page, and nothing is shown unless both agree. A test checks that XDR input makes zero requests.
+
+**Exit codes**, so a script can decide without reading the text:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Fully explained, nothing to flag. |
+| 1 | Fully explained, with cautions a person should review. |
+| 2 | A danger warning, or not fully explained: do not sign. |
+| 3 | Could not be done: bad input, or the servers disagree or cannot be reached. Nothing is explained. |
+
+The level behind codes 0 to 2 comes from one function, `verdictFor` in `packages/lookup/src/verdict.ts`, which the web page uses for its coloured verdict line too, so the page and the command cannot disagree. Exit code 0 means "no warning from the checks that were run", not "safe": without `--check-accounts` the command knows nothing about the accounts involved.
+
+**A transaction hash** names a transaction that is already on the ledger, so nothing can be signed any more. The verdict sentence is then worded as a record ("Already on the ledger: it succeeded. ..."), and the exit code keeps its one meaning, "would this have been safe to sign without a closer look?": a recorded account closure is still 2. The exit code does not say whether the transaction succeeded. That is `onLedger.status` in the JSON (`"SUCCESS"` or `"FAILED"`) and the "On the ledger" lines in the text. A transaction that failed is never 0: it carries the caution `TX_FAILED` in `verdict.reasons`, so it is 1, or 2 if it also has a danger warning or is not fully explained.
+
+**JSON output** (`--json`): one object on one line of stdout.
+
+```
+{
+  "input":   { "kind": "xdr" | "sep7" | "hash" | "account" },
+  "network": "mainnet" | "testnet",
+  "verdict": { "level": "clear" | "review" | "block",
+               "text": "one sentence",
+               "reasons": [ { "severity": "danger" | "caution", "code": "ACCOUNT_MERGE", "message": "...", "opIndex": 0 } ] },
+  "explanation":     { ... },   // the Explainer's full output; transactions only
+  "explanationHash": "...",     // transactions only
+  "warnings":        [ ... ],   // the warnings as shown; transactions only
+  "onLedger":        { "status": "SUCCESS" | "FAILED", ... },   // only for a hash; also hash, matched, resultCode, ledger, closedAt, envelopeXdr, servers
+  "accountChecks":   { ... },   // only with --check-accounts: servers, counts, latestLedger, findings, signing (each with its role: "signs", "pays the fee" or "signs and pays the fee")
+  "account":         { ... }    // only for an account ID: address, exists, state, facts, servers
+}
+```
+
+`opIndex` counts operations from 0 and is present only for a warning about one operation. Amounts, sequence numbers and other large integers are decimal strings, never JSON numbers. With exit code 3 the object is `{ "error": { "code": "USAGE" | "BAD_INPUT" | "LOOKUP_FAILED", "message": "..." } }` and the message is also on stderr.
+
+**Hostile text.** A memo, a data entry or an account's home domain is written by whoever made it. Before anything is printed, control characters, terminal escape sequences, invisible characters and direction-changing characters are replaced by their codes (Escape is shown as `\u{1b}`, a new line as `\u{a}`), so a transaction cannot recolour the terminal, move the cursor or add a fake "VERDICT" line. In `--json` output they are JSON escapes, so a parser still gets the exact original text: treat those strings as untrusted data, not as instructions.
+
+The human-readable output lists the verdict, the warnings with their severity and code, what each operation does, who must sign and, with `--check-accounts`, the findings and what each signing account's signers mean. It does not print the US dollar values, and for an escrow call it prints the one-sentence summary only: the full escrow terms and authorisation entries are in the `--json` output.
+
+The code is in `packages/cli` (55 tests against a fake server, no network).
+
 ## How it is built
 
 | Folder | What it is |
@@ -121,6 +184,8 @@ There is also a small Node server version: `npm start`, then open http://127.0.0
 | `packages/explainer` | The decoder: XDR in, a structured explanation out. Pure and offline. Built on `@stellar/stellar-sdk`. |
 | `packages/money` | Exact amounts as integers and decimal strings. Floating-point numbers are never used for money. |
 | `packages/policy` | The vault rules: a checker for multisig signer setups (who can pay, who can change signers, what happens when a key is lost) and a compiler from people and roles to weights and thresholds. Pure, property-tested against brute force. The account checks use its lockout rule. |
+| `packages/lookup` | What is read from the network, always from two servers that must agree: a transaction by its hash, and the accounts a transaction touches. Also the input parsing and the verdict that the page and the command line share. |
+| `packages/cli` | The `stellaros-explain` command for scripts and AI agents. |
 | `apps/explain-web` | The web page and the optional Node server. Strict Content Security Policy; every value from a transaction is shown as text, never as HTML. |
 
 Checks: `npm run check` (TypeScript strict type check plus all tests, including property-based tests with fast-check).
@@ -145,12 +210,13 @@ This project is entered in **Build Your Bridge** (Stellar Chile, Stellar Türkiy
 
 This project is also entered in **Stellar Hacks: Full Orbit** (DoraHacks, sponsored by the Stellar Development Foundation, 14 to 29 December 2026). It is the same project as our Build Your Bridge entry above: everything listed there existed before 14 December and is not part of what we submit for Full Orbit.
 
-**Where the Full Orbit work is.** On the [`full-orbit`](https://github.com/academiaseul/stellaros/tree/full-orbit) branch, so that `main` stays exactly as judged for Build Your Bridge. Every commit on that branch after [`53b633c`](https://github.com/academiaseul/stellaros/commit/53b633c) was made from 14 December on.
+**Where the Full Orbit work is.** It is developed on the [`full-orbit`](https://github.com/academiaseul/stellaros/tree/full-orbit) branch and merged from there into `main`, which the live site is built from. Explaining a transaction by its hash was merged into `main` on 14 December 2026 (pull request #6); an item listed below is on the live site once the pull request that carries it is merged into `main`, and on `full-orbit` until then. So `main` is no longer the Build Your Bridge-only state. The state of this project without any Full Orbit work is commit [`53b633c`](https://github.com/academiaseul/stellaros/commit/53b633c); every commit after it was made from 14 December on. Build Your Bridge's own building period runs until 20 December, so this work is inside it too.
 
 **Built during Full Orbit** (from 14 December 2026):
 
 - **Explain a transaction by its hash**, cross-checked between two independent servers per network and verified against the hash computed in the browser (see "A transaction by its hash" above), with an "Already on the ledger" panel and a link to explain a live testnet transaction. For a recorded transaction whose time limit has passed since, the "expired: it will be rejected" danger becomes a note, because it was valid when recorded. Covered by 20 unit tests against a fake server: agreement, disagreement on bytes, result or ledger, a hash that doesn't match, a testnet transaction looked up as mainnet, fee-bumps, servers that fail, and the expiry note.
-- **Account checks, cross-checked between the two servers** (see "Account checks" above): destinations, trustlines, memo settings, issuers, the sequence number, signing weights, and what each signing account's signers mean; plus looking up any account by its ID. Covered by 29 unit tests against a fake server: agreement, a retry when one server is a ledger behind, lasting disagreement, a server that returns entries nobody asked for or another account's entry, decoding, each signer sentence, and each finding.
+- **Account checks, cross-checked between the two servers** (see "Account checks" above): destinations, trustlines, memo settings, issuers, the sequence number, signing weights, and what each signing account's signers mean; plus looking up any account by its ID. Covered by 122 unit tests against a fake server: agreement, a retry when one server is a ledger behind, lasting disagreement, a server that returns entries nobody asked for or another account's entry, decoding, each signer sentence, each finding, known and look-alike issuers, a fake USDC and an unknown issuer in every operation that can name an asset, what earlier operations set up for later ones and take away again, time limits and ledger limits, the minimum sequence number, fee-bumps, and that the Explainer turns what was found into its warnings. Ten more tests drive the page against slow servers, so a late answer for an earlier action can never reappear (the Explain button, the account checks, the recent-transaction link), and check the verdict's count against the two lists. In `packages/explainer`, 12 new tests cover the asset checks for operations other than payments; its golden corpus is unchanged.
+- **A command line for scripts and AI agents** (see "Command line" above), started on 14 December 2026: `stellaros-explain` takes transaction XDR, a SEP-7 link, a transaction hash or an account ID and answers with text or JSON and an exit code (0 clear, 1 review, 2 do not sign, 3 could not be done). XDR and SEP-7 links are explained offline. The verdict is one function shared with the web page, and text from a transaction cannot send escape sequences to the terminal. To make that sharing possible, the code that reads from the two servers moved out of the web app into `packages/lookup`; the page's behaviour and its Content Security Policy are unchanged. Covered by 55 unit tests for the command and 13 for the shared verdict and input parsing. For a transaction already on the ledger the verdict is worded as a record, and one that failed is never "clear". Tried for real on 14 December 2026 against the public servers: the testnet account-closing transaction in the table below (exit code 2, `ACCOUNT_MERGE`), and Circle's USDC issuing account on mainnet (exit code 0; four signers of weight 1, two needed).
 
 **Brought over, not built, during Full Orbit.** On 14 December 2026 we copied `packages/policy` (the vault rules: 330 lines and 29 tests) from the larger private project this Explainer comes from, without its history. It existed before 14 December and is not part of what we submit as new work. We brought it over because the next feature, account checks ("who can sign for this account, and is that setup safe?"), builds on it: the account checks listed above use its lockout rule.
 

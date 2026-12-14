@@ -1,21 +1,19 @@
 /**
  * Fully client-side Explainer for static hosting (e.g. Vercel). The transaction is decoded in the
- * visitor's browser by the open-source Explainer; nothing is sent to any server. The one exception is
- * opt-in: the "Show US dollar values" button asks two public RPC servers for oracle prices (prices.ts),
- * sending only the asset names, never the transaction. A pasted transaction hash is also looked up on two
- * public servers (lookup.ts), since the page cannot explain a hash without fetching its transaction.
+ * visitor's browser by the open-source Explainer; pasted XDR and SEP-7 links are sent to no server.
+ * The page goes online in these cases only, each the visitor's own choice (two public RPC servers
+ * that must agree, except the last):
+ *   - a pasted transaction hash is looked up (packages/lookup): the servers see the hash;
+ *   - a pasted account ID is looked up: the servers see the account ID;
+ *   - "Check the accounts" reads the accounts a transaction touches: the servers see the account
+ *     IDs and which asset each destination is checked for, not the amounts, memo or transaction;
+ *   - "Show US dollar values" reads oracle prices (prices.ts): the servers see the asset names;
+ *   - the "recorded on testnet a few seconds ago" link asks one testnet server for a recent hash.
  * Untrusted values (memos, asset codes, data entries) are only ever inserted as text.
  */
-import { Networks, StrKey } from '@stellar/stellar-sdk';
 import { assetLabel, explain, explanationHash, type AuthEntryView, type EscrowTerms, type Explanation, type InvocationView, type NetworkName } from '@stellaros/explainer';
-import { checkAccounts, crossCheckedAccount, signerFacts, type AccountChecks, type AccountState, type Fact, type Net } from './accounts.js';
-import { asTxHash, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, recordedWarnings, TX_SERVERS, type OnLedger } from './lookup.js';
+import { checkAccounts, classifyInput, crossCheckedAccount, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, signerFacts, signingLine, asToday, TX_SERVERS, verdictFor, visible, type AccountChecks, type AccountState, type Fact, type Input, type Net, type OnLedger } from '@stellaros/lookup';
 import { amountsIn, crossCheckedPrices, formatPrice, formatUsd, host, PRICE_SERVERS, priceTime, PriceError, REFLECTOR_CEX_ORACLE, usdCents, type Fetch } from './prices.js';
-
-const PASSPHRASE_TO_NETWORK: Record<string, NetworkName> = {
-  [Networks.PUBLIC]: 'mainnet',
-  [Networks.TESTNET]: 'testnet',
-};
 
 const $ = (id: string) => document.getElementById(id)!;
 function el(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElement {
@@ -23,24 +21,6 @@ function el(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | st
   for (const [k, v] of Object.entries(attrs)) k === 'class' ? (n.className = v) : n.setAttribute(k, v);
   for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(k));
   return n;
-}
-
-/** Raw XDR, or a SEP-7 "web+stellar:tx?xdr=…" link (callback and other parameters are ignored). */
-export function parseInput(text: string, selected: NetworkName): { xdr: string; network: NetworkName } {
-  const t = text.trim();
-  if (!t) throw new Error('Paste a transaction XDR or a SEP-7 link.');
-  if (t.toLowerCase().startsWith('web+stellar:')) {
-    const [op, query = ''] = t.slice('web+stellar:'.length).split('?', 2) as [string, string?];
-    if (op !== 'tx') throw new Error('Only SEP-7 "tx" links are supported.');
-    const q = new URLSearchParams(query);
-    const xdr = q.get('xdr');
-    if (!xdr) throw new Error('The SEP-7 link has no xdr parameter.');
-    const pass = q.get('network_passphrase');
-    const network = pass ? PASSPHRASE_TO_NETWORK[pass] : 'mainnet';
-    if (!network) throw new Error('The SEP-7 link names an unknown network.');
-    return { xdr, network };
-  }
-  return { xdr: t, network: selected };
 }
 
 /** What the page is showing: the bytes, their network, and what was looked up for them. */
@@ -54,22 +34,14 @@ interface Shown {
 function render(e: Explanation, src: Shown) {
   const { onLedger } = src;
   $('account-result').hidden = true;
+  $('error').hidden = true; // an explanation is on screen: no earlier error may stay next to it
   ledger(onLedger);
-  const shownWarnings = onLedger ? recordedWarnings(e.warnings) : e.warnings;
-  // Account checks add their own findings; they count in the verdict like the Explainer's warnings.
-  const found = src.checks ? [...src.checks.findings, ...src.checks.signing.flatMap((a) => a.facts)] : [];
-  const dangers = [...shownWarnings.filter((w) => w.severity === 'danger'), ...found.filter((f) => f.severity === 'danger')];
+  // The verdict is computed by the same function the command line uses (packages/lookup/src/verdict.ts).
+  const v = verdictFor(e, { ...(onLedger ? { onLedger } : {}), ...(src.checks ? { checks: src.checks } : {}) });
+  const shownWarnings = v.warnings;
   const verdict = $('verdict');
-  if (e.completeness === 'partial' || dangers.length) {
-    verdict.className = 'verdict block';
-    verdict.textContent = e.completeness === 'partial' ? 'Not fully explained: do not sign without independent verification.' : `${dangers.length} serious warning${dangers.length === 1 ? '' : 's'}: read them before signing.`;
-  } else if (shownWarnings.some((w) => w.severity === 'caution') || found.some((f) => f.severity === 'caution')) {
-    verdict.className = 'verdict review';
-    verdict.textContent = 'Fully explained, with points to check.';
-  } else {
-    verdict.className = 'verdict clear';
-    verdict.textContent = src.checks ? 'Fully explained. No warnings, including the account checks.' : 'Fully explained. No warnings from the checks this tool can run without account context.';
-  }
+  verdict.className = `verdict ${v.level}`;
+  verdict.textContent = v.text;
 
   const warnings = $('warnings');
   warnings.replaceChildren();
@@ -112,6 +84,7 @@ function render(e: Explanation, src: Shown) {
   kv(env, 'Maximum fee', `${e.envelope.maxFee.xlm} XLM`);
   kv(env, 'Sequence number', e.envelope.sequence);
   kv(env, 'Memo', e.envelope.memo.type === 'none' ? 'none' : `${e.envelope.memo.type}: ${e.envelope.memo.value}`);
+  if (e.envelope.preconditions.minTime) kv(env, 'Not valid before', e.envelope.preconditions.minTime);
   kv(env, 'Valid until', e.envelope.preconditions.maxTime ?? 'never expires');
   if (e.envelope.preconditions.minSeqNum) kv(env, 'Minimum account sequence', e.envelope.preconditions.minSeqNum);
   kv(env, 'Signatures attached', String(e.envelope.signatureCount));
@@ -140,9 +113,12 @@ function ledger(t: OnLedger | undefined) {
 const factLine = (f: Fact) => el('div', { class: `warn ${f.severity}` }, el('strong', {}, f.severity === 'danger' ? 'Danger' : f.severity === 'caution' ? 'Check' : 'Note'), ' ', f.text);
 
 /**
- * The account checks panel. Nothing goes online until the visitor clicks the button; then only the
- * account IDs the transaction touches are sent (to two public RPC servers), never the transaction.
- * The explanation is then recomputed with what was found, so its warnings include the new facts.
+ * The account checks panel. Nothing goes online until the visitor clicks the button; then two
+ * public RPC servers are asked for the accounts the transaction touches. They see the account IDs
+ * and which asset each destination is checked for, not the amounts, the memo or the transaction.
+ * The explanation is then recomputed with what was found, so the Explainer's warnings use that
+ * state; what only the account checks can find (a missing account, the sequence number) is listed
+ * in this panel, and the verdict says how many of its serious warnings are here.
  */
 function accounts(e: Explanation, src: Shown) {
   const id = shown; // dollars() has just bumped it for this explanation
@@ -160,16 +136,15 @@ function accounts(e: Explanation, src: Shown) {
       el(
         'p',
         { class: 'hint' },
-        `Read just now from ${c.servers.map(host).join(' and ')}, which returned the same state: ${c.counts.accounts} signing account(s), ${c.counts.destinations} destination(s), ${c.counts.issuers} asset issuer(s). The warnings above now include what was found.${src.onLedger ? ' This is the state today, not when the transaction was recorded.' : ''}`,
+        `Read just now from ${c.servers.map(host).join(' and ')}, which returned the same state: ${c.counts.accounts} signing account(s), ${c.counts.destinations} destination(s), ${c.counts.issuers} asset issuer(s). The Explainer's warnings above now use this state; the findings below are from the account checks.${src.onLedger ? ' This is the state today, not when the transaction was recorded.' : ''}`,
       ),
     );
-    for (const f of c.findings) box.append(factLine(f));
+    // For a recorded transaction every finding is about today, and says so.
+    for (const f of c.findings) box.append(factLine(src.onLedger ? asToday(f) : f));
     for (const a of c.signing) {
       const block = el('div', { class: 'acct' }, el('h3', {}, a.address));
-      if (a.state) {
-        block.append(el('p', { class: 'hint' }, `Signs for this transaction. Balance ${a.state.balance} XLM · thresholds low ${a.state.thresholds.low}, medium ${a.state.thresholds.medium}, high ${a.state.thresholds.high} · ${a.state.signers.length} key(s) with weight.`));
-        for (const f of a.facts) block.append(factLine(f));
-      } else block.append(el('p', { class: 'hint' }, `Does not exist on ${net}.`));
+      block.append(el('p', { class: 'hint' }, signingLine(a, net)));
+      for (const f of a.facts) block.append(factLine(f));
       box.append(block);
     }
     return;
@@ -178,7 +153,7 @@ function accounts(e: Explanation, src: Shown) {
   const note = el(
     'p',
     { class: 'hint usd-note' },
-    `Optional. Your browser asks two public Stellar servers (${TX_SERVERS[net].map(host).join(' and ')}) for the accounts this transaction touches: do the destinations exist and hold the asset, who can sign, is the sequence number right, can the issuer freeze the asset. They see your IP address and those account IDs, never this transaction. Results are shown only when both servers agree.`,
+    `Optional. Your browser asks two public Stellar servers (${TX_SERVERS[net].map(host).join(' and ')}) for the accounts this transaction touches: do the destinations exist and hold the asset, who can sign, is the sequence number right, can the issuer freeze the asset. They see your IP address, those account IDs and which asset each destination is checked for, so they can tell who is likely paying whom in which asset. They do not see the amounts, the memo or the transaction itself. Results are shown only when both servers agree.`,
   );
   box.append(button, note);
   button.addEventListener('click', async () => {
@@ -226,7 +201,7 @@ function accountReport(address: string, net: Net, a: AccountState | undefined) {
   $('account-result').hidden = false;
 }
 
-/** Bumped on every new explanation, so a price answer for an earlier transaction is dropped. */
+/** Bumped on every Explain and on every new explanation, so a late price or account-check answer for an earlier one is dropped. */
 let shown = 0;
 
 /**
@@ -294,9 +269,6 @@ function dollars(e: Explanation) {
   });
 }
 
-/** Text from the transaction, with invisible and direction-changing characters shown as codes. */
-const visible = (s: string) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`);
-
 /** The terms a Trustless Work escrow call carries, one line each, as text only. */
 function escrowTerms(t: EscrowTerms): HTMLElement {
   const dl = el('dl', { class: 'kv terms' });
@@ -362,8 +334,14 @@ let asked = 0;
 
 async function go() {
   const id = ++asked;
+  // Whatever was asked for the result on screen (prices, account checks) is now out of date:
+  // without this, a late answer would bring the old result back after this Explain failed.
+  ++shown;
   const error = $('error');
   const button = $('go') as HTMLButtonElement;
+  // An earlier lookup that is still waiting no longer owns the button (its `finally` sees a newer `asked`).
+  button.disabled = false;
+  button.textContent = 'Explain';
   error.hidden = true;
   const fail = (message: string) => {
     if (id !== asked) return;
@@ -373,8 +351,14 @@ async function go() {
     error.hidden = false;
   };
   const text = ($('input') as HTMLTextAreaElement).value;
-  const hash = asTxHash(text);
-  if (hash) {
+  let input: Input;
+  try {
+    input = classifyInput(text, network());
+  } catch (err) {
+    return fail((err as Error).message);
+  }
+  if (input.kind === 'hash') {
+    const { hash } = input;
     const net = network();
     if (!isLookupNetwork(net)) return fail('Transaction hashes can be looked up on mainnet or testnet only.');
     button.disabled = true;
@@ -393,16 +377,16 @@ async function go() {
     }
     return;
   }
-  if (StrKey.isValidEd25519PublicKey(text.trim())) {
+  if (input.kind === 'account') {
+    const { address } = input;
     const net = network();
     if (!isLookupNetwork(net)) return fail('Accounts can be looked up on mainnet or testnet only.');
     button.disabled = true;
     button.textContent = 'Asking two servers…';
     try {
-      const a = await crossCheckedAccount(text.trim(), net, { fetch: fetchJson, signal: AbortSignal.timeout(20_000) });
+      const a = await crossCheckedAccount(address, net, { fetch: fetchJson, signal: AbortSignal.timeout(20_000) });
       if (id !== asked) return;
-      ++shown; // drop late answers for an earlier transaction
-      accountReport(text.trim(), net, a);
+      accountReport(address, net, a);
     } catch (err) {
       fail(err instanceof LookupError ? err.message : `Could not look up that account on ${net}.`);
     } finally {
@@ -414,7 +398,7 @@ async function go() {
     return;
   }
   try {
-    const { xdr, network: net } = parseInput(text, network());
+    const { xdr, network: net } = input;
     if (net !== network()) ($('network') as HTMLSelectElement).value = net;
     render(explain({ xdr, network: net }), { xdr, network: net });
   } catch (err) {
@@ -422,20 +406,38 @@ async function go() {
   }
 }
 
-/** Fills in the hash of a transaction recorded on testnet a few seconds ago, then explains it like any pasted hash. */
+/** How many "recent transaction" requests are still out, for the link's busy state. */
+let recentOut = 0;
+
+/**
+ * Fills in the hash of a transaction recorded on testnet a few seconds ago, then explains it like
+ * any pasted hash. Asking for the hash takes a moment. If the visitor does anything else meanwhile
+ * (Explain, an example, this link again), the late answer is dropped: it must not overwrite the
+ * input box or the result of the newer action.
+ */
 async function recent() {
   const link = $('recent');
+  // The click is itself a new action: a lookup, price or account check still waiting for an earlier one is dropped, as in go().
+  const id = ++asked;
+  const s = ++shown;
+  const button = $('go') as HTMLButtonElement;
+  button.disabled = false;
+  button.textContent = 'Explain';
+  const stale = () => id !== asked || s !== shown;
+  recentOut++;
   link.setAttribute('aria-busy', 'true');
   try {
     const hash = await recentTransactionHash('testnet', { fetch: fetchJson, signal: AbortSignal.timeout(20_000) });
+    if (stale()) return;
     ($('input') as HTMLTextAreaElement).value = hash;
     ($('network') as HTMLSelectElement).value = 'testnet';
     await go();
   } catch (err) {
+    if (stale()) return;
     $('error').textContent = err instanceof LookupError ? err.message : 'The testnet servers could not be reached.';
     $('error').hidden = false;
   } finally {
-    link.removeAttribute('aria-busy');
+    if (--recentOut === 0) link.removeAttribute('aria-busy');
   }
 }
 

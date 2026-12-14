@@ -14,6 +14,7 @@ import {
   Keypair,
   LiquidityPoolAsset,
   MuxedAccount,
+  getLiquidityPoolId,
   Networks,
   StrKey,
   Transaction,
@@ -88,7 +89,7 @@ export function explain(input: { xdr: string; network: NetworkName; context?: Ex
   const tx: Transaction = parsed instanceof FeeBumpTransaction ? parsed.innerTransaction : parsed;
   const txSource = addressView(tx.source);
 
-  const env: OpEnv = { sacs: sacRegistry(passphrase, ctx.assets, footprintAssets(tx)), sorobanAuth: [], passphrase };
+  const env: OpEnv = { sacs: sacRegistry(passphrase, ctx.assets, footprintAssets(tx)), sorobanAuth: [], passphrase, pools: poolsNamed(tx) };
   const operations = tx.operations.map((op, index) => explainOperation(op, index, tx, ctx, warnings, env));
 
   // --- envelope-level checks -----------------------------------------------------------------
@@ -202,13 +203,49 @@ interface OpEnv {
   sacs: SacMap;
   sorobanAuth: string[];
   passphrase: string;
+  /** Liquidity pools whose two assets this transaction itself names (in a pool-share trustline), by pool ID. */
+  pools: Map<string, { assetA: AssetView; assetB: AssetView }>;
+}
+
+/**
+ * A deposit or withdrawal names its pool only by ID. The ID is a hash of the pool's two assets and
+ * fee, so when the same transaction opens (or changes) the trustline for that pool, the assets are
+ * known from its own bytes.
+ */
+function poolsNamed(tx: Transaction): OpEnv['pools'] {
+  const pools: OpEnv['pools'] = new Map();
+  for (const op of tx.operations) {
+    if (op.type !== 'changeTrust' || !(op.line instanceof LiquidityPoolAsset)) continue;
+    const p = op.line.getLiquidityPoolParameters();
+    pools.set(Buffer.from(getLiquidityPoolId('constant_product', p)).toString('hex'), { assetA: assetView(p.assetA), assetB: assetView(p.assetB) });
+  }
+  return pools;
 }
 
 function explainOperation(op: OperationRecord, index: number, tx: Transaction, ctx: ExplainContext, warnings: Warning[], env: OpEnv): OpExplanation {
   const source = addressView(op.source ?? tx.source);
   const base = { index, type: op.type, source, sourceIsTxSource: !op.source || op.source === tx.source };
   const who = source.address;
-  const warn = (code: string, severity: Warning['severity'], message: string) => warnings.push({ code, severity, message, opIndex: index });
+  // One operation can name the same asset twice (a path that passes through it, say): each warning is given once.
+  const warn = (code: string, severity: Warning['severity'], message: string) =>
+    void (warnings.some((w) => w.opIndex === index && w.code === code && w.message === message) || warnings.push({ code, severity, message, opIndex: index }));
+  /**
+   * Every classic asset an operation names is checked against the asset context, whatever the
+   * operation does with it (pay, trade, pass through, hold, freeze, take back): a look-alike or an
+   * unknown issuer must never go unmentioned. Without asset context this adds nothing.
+   */
+  const checkAssets = (...assets: AssetView[]) => {
+    for (const a of assets) {
+      if (a.kind === 'pool_share') checkAssets(a.assetA, a.assetB);
+      else assetChecks(a, index, ctx, warn);
+    }
+  };
+  /** A pool named only by its ID: its assets are checked when this transaction names them, and said to be unread otherwise. */
+  const checkPool = (poolId: string) => {
+    const pool = env.pools.get(poolId);
+    if (pool) checkAssets(pool.assetA, pool.assetB);
+    else if (ctx.assets) warn('POOL_ASSETS_NOT_READ', 'caution', `Liquidity pool ${poolId} is named only by its ID: which two assets it holds, and who issues them, was not read. Check the pool before signing.`);
+  };
   const done = (threshold: ThresholdLevel, summary: string, fields: Record<string, unknown>, fullyExplained = true): OpExplanation => ({
     ...base,
     threshold,
@@ -243,7 +280,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
       const destAsset = assetView(op.destAsset);
       const dest = addressView(op.destination);
       paymentChecks(dest, destAsset, index, tx, ctx, warn);
-      assetChecks(sendAsset, index, ctx, warn);
+      checkAssets(sendAsset, ...op.path.map(assetView));
       return done(
         'medium',
         `Convert and pay: ${dest.address} receives exactly ${amt(op.destAmount)} ${assetLabel(destAsset)}; ${who} spends at most ${amt(op.sendMax)} ${assetLabel(sendAsset)}.`,
@@ -255,7 +292,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
       const destAsset = assetView(op.destAsset);
       const dest = addressView(op.destination);
       paymentChecks(dest, destAsset, index, tx, ctx, warn);
-      assetChecks(sendAsset, index, ctx, warn);
+      checkAssets(sendAsset, ...op.path.map(assetView));
       return done(
         'medium',
         `Convert and pay: ${who} sends exactly ${amt(op.sendAmount)} ${assetLabel(sendAsset)}; ${dest.address} receives at least ${amt(op.destMin)} ${assetLabel(destAsset)}.`,
@@ -266,6 +303,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
     case 'createPassiveSellOffer': {
       const selling = assetView(op.selling);
       const buying = assetView(op.buying);
+      checkAssets(selling, buying);
       const offerId = op.type === 'manageSellOffer' ? op.offerId : '0';
       const verb = offerId !== '0' ? (op.amount === '0.0000000' ? `Cancel offer ${offerId}` : `Update offer ${offerId}`) : 'Place an order';
       return done(
@@ -277,6 +315,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
     case 'manageBuyOffer': {
       const selling = assetView(op.selling);
       const buying = assetView(op.buying);
+      checkAssets(selling, buying);
       return done(
         'medium',
         `${op.offerId !== '0' ? `Update offer ${op.offerId}` : 'Place an order'} on the Stellar exchange: buy ${amt(op.buyAmount)} ${assetLabel(buying)} paying ${assetLabel(selling)} at ${op.price} each.`,
@@ -330,7 +369,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
     case 'changeTrust': {
       const line = op.line instanceof LiquidityPoolAsset ? poolAssetView(op.line) : assetView(op.line);
       const removing = op.limit === '0.0000000';
-      if (line.kind === 'classic') assetChecks(line, index, ctx, warn);
+      checkAssets(line); // for pool shares: both assets of the pool
       return done(
         'medium',
         removing
@@ -340,6 +379,8 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
       );
     }
     case 'allowTrust': {
+      // The asset is the operation's source's own: it names only the code.
+      checkAssets({ kind: 'classic', code: op.assetCode, issuer: baseAccount(source) });
       return done('low', `As issuer ${who}, set authorisation for ${op.trustor} to hold ${op.assetCode}: ${String(op.authorize)}.`, {
         trustor: addressView(op.trustor),
         assetCode: op.assetCode,
@@ -394,11 +435,15 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
     case 'revokeClaimableBalanceSponsorship':
     case 'revokeLiquidityPoolSponsorship':
     case 'revokeSignerSponsorship': {
+      if (op.type === 'revokeTrustlineSponsorship' && op.asset instanceof Asset) checkAssets(assetView(op.asset));
+      if (op.type === 'revokeTrustlineSponsorship' && !(op.asset instanceof Asset)) checkPool((op.asset as { getLiquidityPoolId(): string }).getLiquidityPoolId());
+      if (op.type === 'revokeLiquidityPoolSponsorship') checkPool(op.liquidityPoolId);
       const { type: _t, source: _s, ...rest } = op as unknown as Record<string, unknown>;
       return done('medium', `Revoke or transfer a reserve sponsorship (${op.type.replace('revoke', '').replace('Sponsorship', '')}).`, jsonSafe(rest));
     }
     case 'clawback': {
       const asset = assetView(op.asset);
+      checkAssets(asset);
       warn('CLAWBACK', 'caution', `As issuer, takes ${amt(op.amount)} ${assetLabel(asset)} back from ${op.from}.`);
       return done('medium', `Claw back ${amt(op.amount)} ${assetLabel(asset)} from ${op.from}.`, { asset, amount: amt(op.amount), from: addressView(op.from) });
     }
@@ -406,6 +451,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
       return done('medium', `Claw back claimable balance ${op.balanceId}.`, { balanceId: op.balanceId });
     case 'setTrustLineFlags': {
       const asset = assetView(op.asset);
+      checkAssets(asset);
       return done('low', `As issuer, change ${op.trustor}'s trustline flags for ${assetLabel(asset)}: ${JSON.stringify(op.flags)}.`, {
         trustor: addressView(op.trustor),
         asset,
@@ -413,12 +459,14 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
       });
     }
     case 'liquidityPoolDeposit':
+      checkPool(op.liquidityPoolId);
       return done(
         'medium',
         `Deposit into liquidity pool ${op.liquidityPoolId}: at most ${amt(op.maxAmountA)} of asset A and ${amt(op.maxAmountB)} of asset B, price between ${op.minPrice} and ${op.maxPrice}.`,
         { liquidityPoolId: op.liquidityPoolId, maxAmountA: amt(op.maxAmountA), maxAmountB: amt(op.maxAmountB), minPrice: op.minPrice, maxPrice: op.maxPrice },
       );
     case 'liquidityPoolWithdraw':
+      checkPool(op.liquidityPoolId);
       return done(
         'medium',
         `Withdraw ${amt(op.amount)} pool shares from ${op.liquidityPoolId}, receiving at least ${amt(op.minAmountA)} of asset A and ${amt(op.minAmountB)} of asset B.`,

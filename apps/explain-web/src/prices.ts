@@ -13,16 +13,16 @@
 import { Account, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { parseUnits } from '@stellaros/money';
 import type { AssetView, Explanation } from '@stellaros/explainer';
+import { CIRCLE_EURC, CIRCLE_USDC, host, MAINNET_SERVERS, type Fetch } from '@stellaros/lookup';
+
+// Circle's issuing accounts live in packages/lookup (assets.ts), which the account checks use too.
+export { CIRCLE_EURC, CIRCLE_USDC, host, type Fetch };
 
 /** Reflector's oracle for centralised and decentralised exchange prices on mainnet; its base asset is USD. */
 export const REFLECTOR_CEX_ORACLE = 'CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN';
 
 /** Two public mainnet RPC servers run by different operators (Stellar docs, RPC providers). Both allow browser requests. */
-export const PRICE_SERVERS = ['https://rpc.lightsail.network/', 'https://soroban-rpc.mainnet.stellar.gateway.fm'] as const;
-
-/** Circle's issuing accounts on mainnet. */
-export const CIRCLE_USDC = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
-export const CIRCLE_EURC = 'GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2';
+export const PRICE_SERVERS = MAINNET_SERVERS;
 
 /** A price older than this is not shown (Reflector normally updates every 5 minutes). */
 export const MAX_PRICE_AGE_SECONDS = 30 * 60;
@@ -122,8 +122,6 @@ export function formatPrice(p: Pick<Price, 'price' | 'decimals'>): string {
 
 // ---- reading the oracle -------------------------------------------------------------------------
 
-export type Fetch = (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
-
 /** Read-only simulations need a source account that is well formed; it never has to exist. */
 const NOBODY = StrKey.encodeEd25519PublicKey(Buffer.alloc(32));
 const other = (sym: string) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(sym)]);
@@ -162,8 +160,6 @@ async function simulate(fetchFn: Fetch, server: string, txXdr: string, signal?: 
     throw new PriceError(`${host(server)} returned something that is not a contract value.`);
   }
 }
-
-export const host = (url: string) => new URL(url).host;
 
 function toPrice(ticker: string, decimals: number, v: xdr.ScVal): Price | undefined {
   if ((v as unknown as { type?: string }).type === 'scvVoid') return undefined; // the oracle has no price

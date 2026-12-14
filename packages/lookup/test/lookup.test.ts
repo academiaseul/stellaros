@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { explain } from '@stellaros/explainer';
-import { asTxHash, crossCheckedTransaction, LookupError, matchHash, recentTransactionHash, recordedWarnings, resultCode, TX_SERVERS } from '../src/lookup.js';
-import type { Fetch } from '../src/prices.js';
+import { asTxHash, crossCheckedTransaction, matchHash, recentTransactionHash, recordedWarnings, resultCode, TX_SERVERS } from '../src/lookup.js';
+import { LookupError, type Fetch } from '../src/rpc.js';
 
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
 const A = 'https://a.example/';
