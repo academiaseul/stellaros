@@ -324,9 +324,11 @@ describe('"Show US dollar values": two price sources and the exchange-rate check
     expect($('usd').textContent).toContain('Danger (operation 1) Offers to sell XLM at 0.01 USDC each');
     expect($('usd').textContent).not.toContain('was not checked');
   });
-  it('when the two sources disagree there is no dollar value and the verdict does not change', async () => {
+  it('when the two sources disagree there is no dollar value and the verdict gains a caution', async () => {
     const r = await show(swap('10'), undefined, true);
-    expect($('verdict').textContent).toBe(r.verdictBefore);
+    expect($('verdict').textContent).not.toBe(r.verdictBefore);
+    expect($('verdict').textContent).not.toMatch(/No warnings/);
+    expect($('usd').textContent).toContain('PRICE_CHECK_NOT_RUN');
     const usd = $('usd').textContent;
     expect(usd).toContain('No US dollar values: the two price sources disagree on XLM');
     expect(usd).toContain('RedStone $0.1280');

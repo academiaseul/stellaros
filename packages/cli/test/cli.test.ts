@@ -612,14 +612,15 @@ describe('--prices', () => {
   it('when the two sources disagree: no dollar value anywhere, both prices and times, the rate is not checked', async () => {
     const far = { ...redstone, XLM: { [T.toString()]: 12_700_000n } }; // 1.6% above Reflector
     const text = await priced([swap('10').xdr], oracles({ redstone: { history: far } }).fetch);
-    expect(text.code).toBe(0); // as without --prices: nothing was compared
+    expect(text.code).toBe(1); // a caution: the rate could not be checked
+    expect(text.stdout).toContain('PRICE_CHECK_NOT_RUN');
     expect(text.stdout).toContain('No US dollar values: the two price sources disagree on XLM, so none of their prices is used.');
     expect(text.stdout).toContain('XLM: the two price sources disagree. Reflector $0.1250 at 2027-01-15 07:58 UTC; RedStone $0.1270 at 2027-01-15 07:58 UTC; 1.60% apart (limit 1.00%).');
     expect(text.stdout).toContain('The exchange rates were not checked: the two price sources disagree.');
     expect(text.stdout).not.toContain('≈');
     const j = JSON.parse((await priced(['--json', swap('10').xdr], oracles({ redstone: { history: far } }).fetch)).stdout);
     expect(j.prices.status).toBe('sources_disagree');
-    expect(j.prices.guard).toMatchObject({ ran: false, findings: [] });
+    expect(j.prices.guard).toMatchObject({ ran: false, findings: [{ severity: 'caution', code: 'PRICE_CHECK_NOT_RUN', opIndex: 0 }] });
     expect(j.prices.values.some((v: { usd?: string }) => v.usd !== undefined)).toBe(false);
   });
 

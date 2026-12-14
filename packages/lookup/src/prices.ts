@@ -487,9 +487,12 @@ export const WORSE_DANGER_PERCENT = 25n;
 /** An offer that asks for more than this much above the market gets a note: it may never be taken. */
 export const BETTER_NOTE_PERCENT = 5n;
 
+/** The operations that fix or bound an exchange rate. */
+const RATE_OPS = ['pathPaymentStrictReceive', 'pathPaymentStrictSend', 'manageSellOffer', 'createPassiveSellOffer', 'manageBuyOffer'];
+
 export interface GuardFinding {
   severity: 'info' | 'caution' | 'danger';
-  code: 'PRICE_WORSE_THAN_MARKET' | 'PRICE_BETTER_THAN_MARKET';
+  code: 'PRICE_WORSE_THAN_MARKET' | 'PRICE_BETTER_THAN_MARKET' | 'PRICE_CHECK_NOT_RUN';
   /** Zero-based operation index. */
   opIndex: number;
   text: string;
@@ -595,11 +598,20 @@ export function rateSeverity(given: bigint, received: bigint): 'danger' | 'cauti
  * An offer's price is the exact n/d of the transaction (see `offerPrice`). Values are bigint
  * products; nothing is rounded before a threshold is tested.
  * Not run for a transaction already on the ledger (today's price says nothing about then), and
- * not run when the two price sources disagree.
+ * not run when the two price sources disagree: then every operation that fixes a rate gets a
+ * caution (PRICE_CHECK_NOT_RUN), so a skipped check can never read as a pass.
  */
 export function priceGuard(e: Explanation, report: PriceReport, opts: { recorded?: boolean } = {}): PriceGuard {
   const none = (notRun: string): PriceGuard => ({ ran: false, notRun, compared: [], notCompared: [], findings: [] });
-  if (report.disagree) return none('The exchange rates were not checked: the two price sources disagree.');
+  if (report.disagree) {
+    // A skipped check must never look like a pass: each operation that fixes a rate gets a caution.
+    const g = none('The exchange rates were not checked: the two price sources disagree.');
+    if (!opts.recorded)
+      for (const op of e.operations)
+        if (RATE_OPS.includes(op.type))
+          g.findings.push({ severity: 'caution', code: 'PRICE_CHECK_NOT_RUN', opIndex: op.index, text: 'This operation fixes an exchange rate, and the rate could not be checked: the two price sources disagree. Compare it with the market yourself before signing.' });
+    return g;
+  }
   if (opts.recorded) return none("The exchange rates were not checked: this transaction is already on the ledger, and today's prices say nothing about the market when it was recorded.");
   const guard: PriceGuard = { ran: true, compared: [], notCompared: [], findings: [] };
   for (const op of e.operations) {

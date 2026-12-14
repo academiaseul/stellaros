@@ -198,9 +198,14 @@ describe('what is never checked', () => {
     const g = priceGuard(tx(strictSend(EURC, '1000', XLM, '1')), MARKET);
     expect(g).toMatchObject({ compared: [], notCompared: [0], findings: [] });
   });
-  it('nothing at all when the two price sources disagree', () => {
+  it('a caution, not silence, when the two price sources disagree', () => {
     const g = priceGuard(tx(strictSend(USDC, '1000', XLM, '10')), { ...MARKET, disagree: true });
-    expect(g).toEqual({ ran: false, notRun: 'The exchange rates were not checked: the two price sources disagree.', compared: [], notCompared: [], findings: [] });
+    expect(g).toMatchObject({ ran: false, notRun: 'The exchange rates were not checked: the two price sources disagree.', compared: [], notCompared: [] });
+    expect(g.findings).toEqual([{ severity: 'caution', code: 'PRICE_CHECK_NOT_RUN', opIndex: 0, text: expect.stringMatching(/could not be checked: the two price sources disagree/) }]);
+    expect(verdictFor(tx(strictSend(USDC, '1000', XLM, '10')), { prices: g }).level).not.toBe('clear');
+  });
+  it('no caution on disagreement when no operation fixes a rate, or for a recorded transaction', () => {
+    expect(priceGuard(tx(strictSend(USDC, '1000', XLM, '10')), { ...MARKET, disagree: true }, { recorded: true }).findings).toEqual([]);
   });
   it('nothing for a transaction already on the ledger: today\'s price is not the price then', () => {
     const g = priceGuard(tx(strictSend(USDC, '1000', XLM, '10')), MARKET, { recorded: true });
@@ -261,9 +266,11 @@ describe('the verdict (the one function)', () => {
     expect(v.level).toBe('block');
     expect(v.text).toBe('2 serious warnings (1 from the price check): read them before signing.');
   });
-  it('sources that disagree add no finding and leave the verdict as it was', () => {
+  it('sources that disagree add a caution: the skipped check never reads as a pass', () => {
     const g = priceGuard(awful, { ...MARKET, disagree: true });
-    expect(verdictFor(awful, { prices: g })).toEqual(verdictFor(awful));
+    const v = verdictFor(awful, { prices: g });
+    expect(v.level).not.toBe('clear');
+    expect(v.reasons.map((r) => r.code)).toContain('PRICE_CHECK_NOT_RUN');
   });
 });
 
