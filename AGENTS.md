@@ -15,8 +15,8 @@ Independent project: not affiliated with, sponsored or endorsed by the Stellar D
 | `packages/explainer` | Transaction bytes (XDR) in, structured explanation out. Pure, offline. Golden examples in `corpus/`. | `src/index.ts` 650 lines |
 | `packages/money` | Exact amounts as integers and decimal strings. | small |
 | `packages/policy` | Rules for multisig signer setups. | `src/index.ts` 330 lines |
-| `packages/lookup` | Everything that reads the network: hash lookup, account checks, input parsing, the one verdict function. | `src/accounts.ts` 650 lines |
-| `packages/cli` | The `stellaros-explain` command. `src/run.ts` is a pure function; tests call it directly. | 360 lines |
+| `packages/lookup` | Everything that reads the network: hash lookup, account checks, the two price oracles and the price guard, input parsing, the one verdict function. | `src/accounts.ts` 650 lines, `src/prices.ts` 690 lines |
+| `packages/cli` | The `stellaros-explain` command. `src/run.ts` is a pure function; tests call it directly. | 450 lines |
 | `apps/explain-web` | The page (`src/client.ts`, `public/index.html`) and its static build. | 460 lines |
 
 ## Commands
@@ -36,6 +36,7 @@ npx stellaros-explain --help        # the command
 ```
 npx stellaros-explain --json -- <transaction XDR>      # offline
 npx stellaros-explain --network testnet <hash>         # asks two servers
+npx stellaros-explain --network mainnet --prices -- <transaction XDR>   # dollar values and the price guard; asks two servers
 echo $?    # 0 clear · 1 points to review · 2 do not sign · 3 could not be done
 ```
 

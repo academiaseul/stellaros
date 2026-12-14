@@ -7,13 +7,13 @@
  *   - a pasted account ID is looked up: the servers see the account ID;
  *   - "Check the accounts" reads the accounts a transaction touches: the servers see the account
  *     IDs and which asset each destination is checked for, not the amounts, memo or transaction;
- *   - "Show US dollar values" reads oracle prices (prices.ts): the servers see the asset names;
+ *   - "Show US dollar values" reads two price oracles (packages/lookup, prices.ts) and checks the
+ *     exchange rates the transaction fixes: the servers see the asset names;
  *   - the "recorded on testnet a few seconds ago" link asks one testnet server for a recent hash.
  * Untrusted values (memos, asset codes, data entries) are only ever inserted as text.
  */
 import { assetLabel, explain, explanationHash, type AuthEntryView, type EscrowTerms, type Explanation, type InvocationView, type NetworkName } from '@stellaros/explainer';
-import { checkAccounts, classifyInput, crossCheckedAccount, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, signerFacts, signingLine, asToday, TX_SERVERS, verdictFor, visible, type AccountChecks, type AccountState, type Fact, type Input, type Net, type OnLedger } from '@stellaros/lookup';
-import { amountsIn, crossCheckedPrices, formatPrice, formatUsd, host, PRICE_SERVERS, priceTime, PriceError, REFLECTOR_CEX_ORACLE, usdCents, type Fetch } from './prices.js';
+import { tickersIn, guardedPrices, guardNotes, priceGuard, priceNotes, valuesIn, PRICE_SERVERS, PriceError, host, type Fetch, type PriceReport, checkAccounts, classifyInput, crossCheckedAccount, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, signerFacts, signingLine, asToday, TX_SERVERS, verdictFor, visible, type AccountChecks, type AccountState, type Fact, type Input, type Net, type OnLedger } from '@stellaros/lookup';
 
 const $ = (id: string) => document.getElementById(id)!;
 function el(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElement {
@@ -29,6 +29,8 @@ interface Shown {
   network: NetworkName;
   onLedger?: OnLedger;
   checks?: AccountChecks;
+  /** The prices read for this transaction, once the visitor asked for US dollar values. */
+  prices?: PriceReport;
 }
 
 function render(e: Explanation, src: Shown) {
@@ -37,7 +39,9 @@ function render(e: Explanation, src: Shown) {
   $('error').hidden = true; // an explanation is on screen: no earlier error may stay next to it
   ledger(onLedger);
   // The verdict is computed by the same function the command line uses (packages/lookup/src/verdict.ts).
-  const v = verdictFor(e, { ...(onLedger ? { onLedger } : {}), ...(src.checks ? { checks: src.checks } : {}) });
+  // With prices, the exchange-rate check adds its findings; they are listed with the US dollar values.
+  const guard = src.prices ? priceGuard(e, src.prices, { recorded: !!onLedger }) : undefined;
+  const v = verdictFor(e, { ...(onLedger ? { onLedger } : {}), ...(src.checks ? { checks: src.checks } : {}), ...(guard ? { prices: guard } : {}) });
   const shownWarnings = v.warnings;
   const verdict = $('verdict');
   verdict.className = `verdict ${v.level}`;
@@ -90,7 +94,7 @@ function render(e: Explanation, src: Shown) {
   kv(env, 'Signatures attached', String(e.envelope.signatureCount));
   kv(env, 'Explanation hash', explanationHash(e));
   $('raw').textContent = JSON.stringify(e, null, 2);
-  dollars(e);
+  dollars(e, src);
   accounts(e, src);
   $('result').hidden = false;
 }
@@ -206,15 +210,15 @@ let shown = 0;
 
 /**
  * The US dollar panel. Nothing goes online until the visitor clicks the button; then only the
- * assets to price are sent (to two public RPC servers), never the transaction.
+ * assets to price are sent (to two public RPC servers), never the transaction. With the prices the
+ * page is drawn again, because the exchange-rate check counts in the verdict (as the account checks do).
  */
-function dollars(e: Explanation) {
+function dollars(e: Explanation, src: Shown) {
   const id = ++shown;
   const box = $('usd');
   box.replaceChildren();
   $('usd-panel').hidden = false;
-  const amounts = amountsIn(e);
-  const priced = amounts.filter((a) => a.ticker);
+  const priced = tickersIn(e); // both sides of every rate, not only the assets that have an amount
   if (e.network !== 'mainnet') {
     box.append(el('p', { class: 'hint' }, 'Only for mainnet transactions: testnet tokens have no market price.'));
     return;
@@ -223,11 +227,21 @@ function dollars(e: Explanation) {
     box.append(el('p', { class: 'hint' }, 'Nothing to price: this page prices only XLM, and USDC and EURC issued by Circle.'));
     return;
   }
+  const report = src.prices;
+  if (report) {
+    const guard = priceGuard(e, report, { recorded: !!src.onLedger });
+    for (const f of guard.findings) box.append(el('div', { class: `warn ${f.severity}` }, el('strong', {}, f.severity === 'danger' ? 'Danger' : f.severity === 'caution' ? 'Check' : 'Note'), ' ', `(operation ${f.opIndex + 1}) `, f.text, ' ', el('code', {}, f.code)));
+    const dl = el('dl', { class: 'kv' });
+    for (const a of valuesIn(e, report)) dl.append(el('dt', {}, a.where), el('dd', {}, `${a.amount} ${assetLabel(a.asset)}: ${a.value}`));
+    box.append(dl);
+    for (const line of [...priceNotes(report), ...guardNotes(guard)]) box.append(el('p', { class: 'hint usd-note' }, line));
+    return;
+  }
   const button = el('button', { type: 'button' }, 'Show US dollar values') as HTMLButtonElement;
   const note = el(
     'p',
     { class: 'hint usd-note' },
-    `Optional. Your browser asks two public Stellar servers (${PRICE_SERVERS.map(host).join(' and ')}) for Reflector's latest prices of ${[...new Set(priced.map((a) => a.ticker))].join(', ')}. They see your IP address and those asset names, never this transaction. A value is shown only when both servers agree.`,
+    `Optional. Your browser asks two public Stellar servers (${PRICE_SERVERS.map(host).join(' and ')}) for the latest prices of ${priced.join(', ')} from two price oracles, Reflector and RedStone. They see your IP address and those asset names, never this transaction. A price counts only when both servers agree; no value is shown when the two oracles disagree. Exchange rates this transaction fixes are then compared with the oracle rate, which can change the verdict above.`,
   );
   box.append(button, note);
   button.addEventListener('click', async () => {
@@ -235,29 +249,12 @@ function dollars(e: Explanation) {
     button.textContent = 'Asking two servers…';
     const status = el('p', { class: 'hint usd-note', role: 'status' });
     try {
-      const prices = await crossCheckedPrices(
-        priced.map((a) => a.ticker!),
+      const prices = await guardedPrices(
+        priced,
         { fetch: fetch.bind(globalThis) as unknown as Fetch, now: BigInt(Math.floor(Date.now() / 1000)), signal: AbortSignal.timeout(15_000) },
       );
       if (id !== shown) return;
-      const dl = el('dl', { class: 'kv' });
-      for (const a of amounts) {
-        const p = a.ticker ? prices.get(a.ticker) : undefined;
-        const what = `${a.amount} ${assetLabel(a.asset)}`;
-        const cents = p ? usdCents(a.amount, p) : 0n;
-        const value = p ? (cents === 0n && /[1-9]/.test(a.amount) ? 'under $0.01' : `≈ ${formatUsd(cents)}`) : a.ticker ? 'no Reflector price' : 'not priced (this page prices only XLM and Circle USDC and EURC)';
-        dl.append(el('dt', {}, a.where), el('dd', {}, `${what}: ${value}`));
-      }
-      const used = [...prices.values()].filter((p) => p !== undefined);
-      const times = [...new Set(used.map((p) => priceTime(p.timestamp)))].join(', ');
-      box.replaceChildren(
-        dl,
-        el(
-          'p',
-          { class: 'hint usd-note' },
-          `Reflector prices (oracle contract ${REFLECTOR_CEX_ORACLE}) at ${times}: ${used.map((p) => `${p.ticker} ${formatPrice(p)}`).join(', ')}. Both servers agreed. These are estimates; what gets signed is the exact amounts above.`,
-        ),
-      );
+      render(e, { ...src, prices });
     } catch (err) {
       if (id !== shown) return;
       button.disabled = false;

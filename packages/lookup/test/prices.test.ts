@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Account, Address, Asset, Keypair, Networks, Operation, TransactionBuilder, TransactionBuilder as TB, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { explain } from '@stellaros/explainer';
 import {
-  CIRCLE_EURC,
-  CIRCLE_USDC,
   PriceError,
   REFLECTOR_CEX_ORACLE,
   amountsIn,
@@ -13,8 +11,9 @@ import {
   oracleCall,
   tickerFor,
   usdCents,
-  type Fetch,
 } from '../src/prices.js';
+import { CIRCLE_EURC, CIRCLE_USDC } from '../src/assets.js';
+import { FAKE_SERVERS, both, invoked, oracleServer } from './price-fakes.js';
 
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
 const D = 14;
@@ -68,53 +67,16 @@ describe('dollar arithmetic (bigint only)', () => {
   });
 });
 
-/** The contract call in a simulation request, read back from its bytes (on the public network). */
-function invoked(txXdr: string): { contractAddress: unknown; functionName: unknown; args: xdr.ScVal[] } {
-  const tx = TB.fromXDR(txXdr, Networks.PUBLIC) as unknown as { networkPassphrase: string; operations: { func: { type: string; invokeContract: { contractAddress: unknown; functionName: unknown; args: xdr.ScVal[] } } }[] };
-  expect(tx.networkPassphrase).toBe(Networks.PUBLIC);
-  return tx.operations[0]!.func.invokeContract;
-}
-
-/** A fake RPC server holding an oracle history: ticker → timestamp → price. */
-function server(history: Record<string, Record<string, bigint>>, opts: { decimals?: number; latest?: bigint; fail?: boolean } = {}) {
-  const calls: string[] = [];
-  const priceData = (price: bigint, ts: bigint) =>
-    xdr.ScVal.scvMap([
-      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('price'), val: nativeToScVal(price, { type: 'i128' }) }),
-      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('timestamp'), val: nativeToScVal(ts, { type: 'u64' }) }),
-    ]);
-  const answer = (txXdr: string): xdr.ScVal => {
-    const call = invoked(txXdr);
-    const fn = String(call.functionName);
-    const args = call.args.map((a) => scValToNative(a));
-    calls.push(fn);
-    if (fn === 'decimals') return xdr.ScVal.scvU32(opts.decimals ?? D);
-    const ticker = (args[0] as [string, string])[1];
-    const h = history[ticker] ?? {};
-    const latest = opts.latest ?? T;
-    const ts = fn === 'lastprice' ? latest : (args[1] as bigint);
-    const p = h[ts.toString()];
-    return p === undefined ? xdr.ScVal.scvVoid() : priceData(p, ts);
-  };
-  const fetchFn: Fetch = async (_url, init) => {
-    if (opts.fail) throw new Error('offline');
-    const body = JSON.parse(init.body) as { params: { transaction: string } };
-    return { ok: true, status: 200, json: async () => ({ jsonrpc: '2.0', id: 1, result: { results: [{ xdr: answer(body.params.transaction).toXDR('base64') }] } }) };
-  };
-  return { fetchFn, calls };
-}
-
-/** Route each URL to its own fake server. */
-const both = (a: ReturnType<typeof server>, b: ReturnType<typeof server>): Fetch => (url, init) => (url === 'https://a.example/' ? a.fetchFn(url, init) : b.fetchFn(url, init));
-const servers = ['https://a.example/', 'https://b.example/'];
+const server = oracleServer;
+const servers = [...FAKE_SERVERS];
 
 describe('cross-checked prices', () => {
   const hist = { XLM: { [T.toString()]: 12_426_724_545_334n, [(T - 300n).toString()]: 12_400_000_000_000n }, USDC: { [T.toString()]: 100_030_253_963_853n } };
 
   it('asks the oracle contract on mainnet', () => {
     const call = invoked(oracleCall('decimals'));
-    expect(Address.fromScAddress(call.contractAddress as Parameters<typeof Address.fromScAddress>[0]).toString()).toBe(REFLECTOR_CEX_ORACLE);
-    expect(String(call.functionName)).toBe('decimals');
+    expect(call.contract).toBe(REFLECTOR_CEX_ORACLE);
+    expect(call.fn).toBe('decimals');
   });
 
   it('returns a price both servers agree on', async () => {

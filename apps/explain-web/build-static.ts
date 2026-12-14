@@ -19,8 +19,7 @@ import {
   nativeToScVal,
   xdr,
 } from '@stellar/stellar-sdk';
-import { PRICE_SERVERS } from './src/prices.js';
-import { TX_SERVERS } from '@stellaros/lookup';
+import { PRICE_SERVERS, TX_SERVERS } from '@stellaros/lookup';
 
 const OUT = 'static-dist';
 mkdirSync(OUT, { recursive: true });
