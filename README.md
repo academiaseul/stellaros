@@ -2,19 +2,20 @@
 
 **Paste any Stellar transaction and read, in plain English, exactly what it will do before anyone signs it.**
 
-![Networks: mainnet and testnet](https://img.shields.io/badge/Stellar-mainnet%20%7C%20testnet-2f5bd3) ![Integrations: Trustless Work and Reflector](https://img.shields.io/badge/integrations-Trustless%20Work%20%7C%20Reflector-1f7a3f) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5c6370) ![Hackathon: Build Your Bridge 2026](https://img.shields.io/badge/hackathon-Build%20Your%20Bridge%202026-8a5a00)
+![Networks: mainnet and testnet](https://img.shields.io/badge/Stellar-mainnet%20%7C%20testnet-2f5bd3) ![Integrations: Trustless Work and Reflector](https://img.shields.io/badge/integrations-Trustless%20Work%20%7C%20Reflector-1f7a3f) ![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-5c6370) ![Hackathon: Build Your Bridge 2026](https://img.shields.io/badge/hackathon-Build%20Your%20Bridge%202026-8a5a00) ![Hackathon: Stellar Hacks Full Orbit](https://img.shields.io/badge/hackathon-Stellar%20Hacks%3A%20Full%20Orbit-8a5a00)
 
 **Live:** https://stellaros.org · no sign-up, no wallet, works on a phone.
 
-Paste a transaction (its XDR) or a `web+stellar:tx` link. The Explainer turns it into plain sentences: who pays whom, how much of which asset, which signer changes it makes, which threshold each part needs, and what could go wrong. Anything it cannot fully explain is marked, so you know not to sign blind.
+Paste a transaction (its XDR), a `web+stellar:tx` link or a transaction hash. The Explainer turns it into plain sentences: who pays whom, how much of which asset, which signer changes it makes, which threshold each part needs, and what could go wrong. Anything it cannot fully explain is marked, so you know not to sign blind.
 
-The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The one optional extra, US dollar values for mainnet amounts, goes online only when you click its button, and sends only which assets to price (see below).
+The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The page goes online in two cases only, both your choice: when you paste a transaction hash, it fetches that transaction from two public servers; and US dollar values for mainnet amounts go online only when you click their button, sending only which assets to price (see below).
 
 ## Test it in three steps
 
 1. Open **https://stellaros.org**.
 2. Under the input box, click **a deposit into a Trustless Work escrow**. You see the escrow's full terms (amount, receiver, every role, the platform fee, each milestone), the token transfer the deposit authorises, and a reminder to check the escrow's contract ID.
 3. Click **Circle USDC and XLM on mainnet**, then **Show US dollar values**. Each amount gets a dollar estimate from the Reflector oracle, read from two independent servers that must agree.
+4. Click **Explain a transaction recorded on testnet a few seconds ago**. The page fetches a real, live testnet transaction by its hash from two independent servers, checks that they agree and that the bytes have that hash, and explains it, with its result and ledger.
 
 To go further, paste a transaction of your own: build one in [Stellar Lab](https://lab.stellar.org) or copy the XDR a wallet or dapp asks you to sign. Choose its network, mainnet or testnet, before you click **Explain**. Nothing is signed or submitted, so this is safe with a real transaction.
 
@@ -29,6 +30,7 @@ To go further, paste a transaction of your own: build one in [Stellar Lab](https
 | Transactions | Decoded from their exact bytes (XDR) with the Stellar SDK, for mainnet and testnet. The transaction hash shown is the one that gets signed. |
 | Smart contracts (Soroban) | Contract calls and their authorisation entries: what each signature approves. |
 | [Trustless Work](https://github.com/Trustless-Work/trustless-work-smart-escrow) | Escrow contract calls (single-release and multi-release, versions 1 and 2) are read against Trustless Work's published contract interface. |
+| Transaction lookup | A pasted transaction hash is read with `getTransaction` from two public RPC servers per network, run by different operators, and the hash is recomputed from the returned bytes (details below). |
 | [Reflector](https://reflector.network/docs) | Prices from Reflector's mainnet oracle contract [`CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`](https://stellar.expert/explorer/public/contract/CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN), read through public Stellar RPC servers (`simulateTransaction`, read only). |
 
 **No secrets.** This repository holds no keys, API keys or passwords, and the page has no backend: it is static files with a strict Content Security Policy.
@@ -51,11 +53,22 @@ On the website, from the transaction alone:
 - **Escrow contracts built with [Trustless Work](https://github.com/Trustless-Work/trustless-work-smart-escrow)** (single-release and multi-release, versions 1 and 2): deposits, milestone updates and approvals, releases, disputes and how they are settled, withdrawals of remaining funds, changes to the terms, and new escrows created through Trustless Work's deployer (with the new escrow's address, worked out from the transaction). The page shows the escrow's terms in full: amount, token, receiver, every role, the platform fee, and each milestone with the approvals it needs. A change to the terms or the milestones is flagged as dangerous, because it can change who gets paid, and so is a deposit into an escrow that has already been released or is in dispute. Each escrow is its own contract, so the page recognises Trustless Work's published interface, not its code: it always asks you to check that the contract ID is the escrow you expect.
 - **What each contract call authorises.** The page lists every authorisation entry and the calls it approves. A contract call counts as fully explained only when its entries approve exactly that call and, beneath it, only what the contract is known to need (for an escrow deposit, the token transfer of that deposit). An entry that approves more, such as a token transfer slipped in next to an approval, is flagged as dangerous: the contract being called could use it.
 - **Which threshold each part needs** (low, medium or high), for every account whose authority the transaction uses.
+- **A transaction by its hash** (mainnet and testnet), when it was recorded in the last 7 days or so. Details below.
 - **US dollar values, if you ask** (mainnet only). A button under "What it does" fetches prices from [Reflector](https://reflector.network/docs), an on-chain price oracle on Stellar, and shows a dollar estimate beside each exact amount, never instead of it. Details below.
+
+### A transaction by its hash
+
+Paste a 64-character transaction hash instead of the XDR, choose its network and click **Explain**.
+
+- **Two servers, run by different operators,** are asked for it with `getTransaction`: [Lightsail](https://rpc.lightsail.network/) and [Gateway](https://soroban-rpc.mainnet.stellar.gateway.fm) on mainnet, the [Stellar Development Foundation's testnet server](https://soroban-testnet.stellar.org) and [Gateway](https://soroban-rpc.testnet.stellar.gateway.fm) on testnet. They see your IP address and the hash, nothing else.
+- **They must agree** on the transaction's bytes, its result and the ledger it was recorded in. If one has it and the other doesn't, or they differ in anything, nothing is explained and the page says why.
+- **The hash is checked here.** The page computes the hash of the bytes the servers returned, for the network you chose, and explains them only if it is the hash you pasted (or, for a fee-bump, the hash of the transaction inside it). So even two servers agreeing on the wrong bytes are caught.
+- **What you see:** an "Already on the ledger" panel (succeeded or failed, the ledger number and time, what was checked, and a link to look it up on stellar.expert), then the usual explanation of exactly what the transaction does.
+- **About 7 days of history.** Public RPC servers keep roughly the last week. An older transaction is reported as not found, never guessed: paste its XDR instead. The link **Explain a transaction recorded on testnet a few seconds ago** always has a fresh one.
 
 ### US dollar values from Reflector
 
-- **Only when you click.** Until then the page makes no network request at all. Its Content Security Policy allows exactly two outside addresses, the two servers below.
+- **Only when you click.** Until then the page makes no network request for prices. Its Content Security Policy allows exactly four outside addresses: the two mainnet servers below, which also look up mainnet hashes, and the two testnet servers that look up testnet hashes.
 - **Read from the chain.** Your browser asks two public Stellar RPC servers run by different operators ([Lightsail](https://rpc.lightsail.network/) and [Gateway](https://soroban-rpc.mainnet.stellar.gateway.fm)) to simulate a read of Reflector's mainnet oracle contract [`CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`](https://stellar.expert/explorer/public/contract/CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN) (`decimals`, `lastprice`, and `price` at a given time). Nothing is signed or submitted. The servers see your IP address and the asset names, never your transaction.
 - **Checked twice.** A price is shown only when both servers return exactly the same price for the same moment. If one server is a few minutes behind, the other is asked for its price at that same moment. If they disagree, either fails, or the price is more than 30 minutes old, the page shows no dollar values and says why.
 - **Exact assets only.** XLM, and USDC and EURC from Circle's issuing accounts. A token with the same code from another issuer is never priced, so a look-alike asset never gets a dollar value.
@@ -112,7 +125,25 @@ This project is entered in **Build Your Bridge** (Stellar Chile, Stellar Türkiy
 - This README's quick test, Stellar overview and screenshots.
 - Optional US dollar values from the [Reflector](https://reflector.network/docs) price oracle, cross-checked between two public servers (see above), with a third example on the page: a mainnet payment of Circle USDC and XLM between made-up accounts, never submitted, to try them.
 
-**AI assistance.** Most of this code was written by an AI coding assistant (Claude, by Anthropic), directed and reviewed by the team.
+## Stellar Hacks: Full Orbit
+
+This project is also entered in **Stellar Hacks: Full Orbit** (DoraHacks, sponsored by the Stellar Development Foundation, 14 to 29 December 2026). It is the same project as our Build Your Bridge entry above: everything listed there existed before 14 December and is not part of what we submit for Full Orbit.
+
+**Where the Full Orbit work is.** On the [`full-orbit`](https://github.com/academiaseul/stellaros-explainer/tree/full-orbit) branch, so that `main` stays exactly as judged for Build Your Bridge. Every commit on that branch after [`53b633c`](https://github.com/academiaseul/stellaros-explainer/commit/53b633c) was made from 14 December on.
+
+**Built during Full Orbit** (from 14 December 2026):
+
+- **Explain a transaction by its hash**, cross-checked between two independent servers per network and verified against the hash computed in the browser (see "A transaction by its hash" above), with an "Already on the ledger" panel and a link to explain a live testnet transaction. For a recorded transaction whose time limit has passed since, the "expired: it will be rejected" danger becomes a note, because it was valid when recorded. Covered by 20 unit tests against a fake server: agreement, disagreement on bytes, result or ledger, a hash that doesn't match, a testnet transaction looked up as mainnet, fee-bumps, servers that fail, and the expiry note.
+
+**Evidence: real transactions explained by their hash** (14 December 2026). The servers keep these for about 7 days; stellar.expert keeps them longer.
+
+| Network | Transaction hash | What the page shows |
+| --- | --- | --- |
+| testnet | [`a19c251b…0be9d9e2`](https://stellar.expert/explorer/testnet/tx/a19c251b9c3e137ebc7a4f623e28f02a74bbaf8c636989f5b9b50d720be9d9e2) | succeeded in ledger 6247269; a contract call (`new_sell_order`) to a contract the Explainer does not know, so it is marked "not fully explained" |
+| testnet | [`6d80004c…37a23afb`](https://stellar.expert/explorer/testnet/tx/6d80004ce7f9323782deb8e97a5aed19c70726b03873e083102845a537a23afb) | succeeded in ledger 6247249; closes an account and sends all its XLM to another, flagged as dangerous |
+| mainnet | [`db5d3a7d…fe7ff2a1`](https://stellar.expert/explorer/public/tx/db5d3a7ddd95f19ceffd56d212a5788f1a306a156307960293ae8c3dfe7ff2a1) | succeeded in ledger 65993718; cancels an exchange offer for an asset named FAKE |
+
+**AI assistance (both entries).** Most of this code was written by an AI coding assistant (Claude, by Anthropic), directed and reviewed by the team.
 
 ## License
 
