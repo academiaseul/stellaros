@@ -112,7 +112,7 @@ const escrowExample = new TransactionBuilder(new Account(funder, '2000'), { fee:
   .build()
   .toXDR();
 
-// A deterministic mainnet example for the US dollar values: 2,500 USDC (Circle's) from a made-up
+// A deterministic mainnet example for the US dollar values: 2,500 USDC (Circle's) from an example
 // account, never submitted (its sequence number does not exist on chain).
 const mainnetExample = new TransactionBuilder(new Account(kp(1).publicKey(), '1000'), { fee: '1000', networkPassphrase: Networks.PUBLIC, memo: Memo.text('INV-2026-0042') })
   .addOperation(Operation.payment({ destination: kp(8).publicKey(), asset: new Asset('USDC', 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'), amount: '2500' }))
@@ -127,7 +127,7 @@ html = html
   .replace('Nothing is signed, submitted or stored. No wallet connection.', 'Decoded entirely in your browser. Nothing is signed or stored, and nothing is sent anywhere unless you paste a transaction hash or an account ID, follow the “recorded on testnet a few seconds ago” link, or ask for US dollar values or account checks.')
   .replace(
     '<p id="error" class="error" role="alert" hidden></p>',
-    `<p class="hint" style="margin:10px 0 0">No transaction handy? Try an example: <a href="#" id="example" data-xdr="${example}">a USDC payment</a> or <a href="#" id="example-escrow" data-xdr="${escrowExample}">a deposit into a Trustless Work escrow</a> (made-up accounts on testnet), or <a href="#" id="example-mainnet" data-network="mainnet" data-xdr="${mainnetExample}">Circle USDC and XLM on mainnet</a>, to try the US dollar values (made-up accounts, never submitted).</p>\n    <p id="error" class="error" role="alert" hidden></p>`,
+    `<p class="hint" style="margin:10px 0 0">No transaction handy? Try an example: <a href="#" id="example" data-xdr="${example}">a USDC payment</a> or <a href="#" id="example-escrow" data-xdr="${escrowExample}">a deposit into a Trustless Work escrow</a> (example accounts on testnet), or <a href="#" id="example-mainnet" data-network="mainnet" data-xdr="${mainnetExample}">Circle USDC and XLM on mainnet</a>, to try the US dollar values (example accounts, never submitted).</p>\n    <p id="error" class="error" role="alert" hidden></p>`,
   );
 if (!html.includes(sri) || !html.includes('id="example"') || !html.includes('id="example-escrow"') || !html.includes('id="example-mainnet"') || !html.includes('id="usd-panel"') || !html.includes('id="ledger-panel"') || !html.includes('unless you paste a transaction hash') || !html.includes('follow the “recorded on testnet a few seconds ago” link') || !html.includes('id="recent">Explain a transaction recorded on testnet a few seconds ago</a>') || !html.includes('id="accounts-panel"') || !html.includes('id="account-result"')) throw new Error('index.html template changed; update build-static.ts');
 writeFileSync(`${OUT}/index.html`, html);
