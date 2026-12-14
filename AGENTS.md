@@ -25,6 +25,7 @@ Independent project: not affiliated with, sponsored or endorsed by the Stellar D
 npm install
 npm run check                       # typecheck + every test. Must pass, with nothing skipped.
 npm run build                       # the static page; has its own guards
+npm run check:static                # after a build: script hash, security policy, no secret keys
 npx vitest run packages/lookup      # one package while you work
 npx stellaros-explain --help        # the command
 ```
@@ -56,7 +57,7 @@ echo $?    # 0 clear · 1 points to review · 2 do not sign · 3 could not be do
 ## Git
 
 - Branch from `full-orbit`, named `orbit/<topic>`. Open a pull request into `full-orbit`. Never push to `main` or `full-orbit` directly, and never force-push.
-- One topic per pull request. Run `npm run check` and `npm run build` before you push, and paste their last lines into the pull request.
+- One topic per pull request. GitHub Actions runs the checks on every pull request; run `npm run check` and `npm run build` yourself before you push, and paste their last lines into the pull request.
 - A person merges. An agent does not merge its own work.
 - If AI wrote the code, the pull request says so and names the model.
 

@@ -17,7 +17,8 @@
     "check": "npm run typecheck && npm run test",
     "build": "npm run build -w @stellaros/explain-web",
     "start": "npm run start -w @stellaros/explain-web",
-    "preview": "tsx apps/explain-web/serve-static.ts"
+    "preview": "tsx apps/explain-web/serve-static.ts",
+    "check:static": "npm run check:static -w @stellaros/explain-web"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
