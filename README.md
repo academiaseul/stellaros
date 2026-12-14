@@ -262,7 +262,7 @@ This project is entered in **Build Your Bridge** (Stellar Chile, Stellar Türkiy
 - A second example on the page: a deposit into a Trustless Work escrow.
 - This README's quick test, Stellar overview and screenshots.
 - Continuous integration: every push and pull request is type-checked, tested, built and its published files checked.
-- Optional US dollar values from the [Reflector](https://reflector.network/docs) price oracle, cross-checked between two public servers (see above), with a third example on the page: a mainnet payment of Circle USDC and XLM between made-up accounts, never submitted, to try them.
+- Optional US dollar values from the [Reflector](https://reflector.network/docs) price oracle, cross-checked between two public servers (see above), with a third example on the page: a mainnet payment of Circle USDC and XLM between example accounts, never submitted, to try them.
 
 ## Stellar Hacks: Full Orbit
 
