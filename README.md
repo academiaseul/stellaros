@@ -105,6 +105,7 @@ There is also a small Node server version: `npm start`, then open http://127.0.0
 | --- | --- |
 | `packages/explainer` | The decoder: XDR in, a structured explanation out. Pure and offline. Built on `@stellar/stellar-sdk`. |
 | `packages/money` | Exact amounts as integers and decimal strings. Floating-point numbers are never used for money. |
+| `packages/policy` | The vault rules: a checker for multisig signer setups (who can pay, who can change signers, what happens when a key is lost) and a compiler from people and roles to weights and thresholds. Pure, property-tested against brute force. Not used by the page yet; the account checks will build on it. |
 | `apps/explain-web` | The web page and the optional Node server. Strict Content Security Policy; every value from a transaction is shown as text, never as HTML. |
 
 Checks: `npm run check` (TypeScript strict type check plus all tests, including property-based tests with fast-check).
@@ -129,11 +130,13 @@ This project is entered in **Build Your Bridge** (Stellar Chile, Stellar Türkiy
 
 This project is also entered in **Stellar Hacks: Full Orbit** (DoraHacks, sponsored by the Stellar Development Foundation, 14 to 29 December 2026). It is the same project as our Build Your Bridge entry above: everything listed there existed before 14 December and is not part of what we submit for Full Orbit.
 
-**Where the Full Orbit work is.** On the [`full-orbit`](https://github.com/academiaseul/stellaros-explainer/tree/full-orbit) branch, so that `main` stays exactly as judged for Build Your Bridge. Every commit on that branch after [`53b633c`](https://github.com/academiaseul/stellaros-explainer/commit/53b633c) was made from 14 December on.
+**Where the Full Orbit work is.** On the [`full-orbit`](https://github.com/academiaseul/stellaros/tree/full-orbit) branch, so that `main` stays exactly as judged for Build Your Bridge. Every commit on that branch after [`53b633c`](https://github.com/academiaseul/stellaros/commit/53b633c) was made from 14 December on.
 
 **Built during Full Orbit** (from 14 December 2026):
 
 - **Explain a transaction by its hash**, cross-checked between two independent servers per network and verified against the hash computed in the browser (see "A transaction by its hash" above), with an "Already on the ledger" panel and a link to explain a live testnet transaction. For a recorded transaction whose time limit has passed since, the "expired: it will be rejected" danger becomes a note, because it was valid when recorded. Covered by 20 unit tests against a fake server: agreement, disagreement on bytes, result or ledger, a hash that doesn't match, a testnet transaction looked up as mainnet, fee-bumps, servers that fail, and the expiry note.
+
+**Brought over, not built, during Full Orbit.** On 14 December 2026 we copied `packages/policy` (the vault rules: 330 lines and 29 tests) from the larger private project this Explainer comes from, without its history. It existed before 14 December and is not part of what we submit as new work. We brought it over because the next feature, account checks ("who can sign for this account, and is that setup safe?"), builds on it; that feature will be listed above when it is built.
 
 **Evidence: real transactions explained by their hash** (14 December 2026). The servers keep these for about 7 days; stellar.expert keeps them longer.
 
