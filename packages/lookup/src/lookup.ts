@@ -14,11 +14,11 @@
  */
 import { FeeBumpTransaction, Networks, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import type { NetworkName, Warning } from '@stellaros/explainer';
-import { host, PRICE_SERVERS, type Fetch } from './prices.js';
+import { host, LookupError, MAINNET_SERVERS, rpc, type Fetch } from './rpc.js';
 
 /** Two public RPC servers per network, run by different operators. All of them allow browser requests. */
 export const TX_SERVERS: Record<'mainnet' | 'testnet', readonly [string, string]> = {
-  mainnet: PRICE_SERVERS,
+  mainnet: MAINNET_SERVERS,
   testnet: ['https://soroban-testnet.stellar.org', 'https://soroban-rpc.testnet.stellar.gateway.fm'],
 };
 
@@ -29,8 +29,6 @@ export function asTxHash(text: string): string | undefined {
   const t = text.trim().replace(/^0x/i, '');
   return /^[0-9a-fA-F]{64}$/.test(t) ? t.toLowerCase() : undefined;
 }
-
-export class LookupError extends Error {}
 
 /** A transaction as the ledger recorded it. */
 export interface OnLedger {
@@ -49,24 +47,6 @@ export interface OnLedger {
 }
 
 type Raw = { status: 'SUCCESS' | 'FAILED'; envelopeXdr: string; resultXdr: string; ledger: number; createdAt: number } | 'NOT_FOUND';
-
-async function rpc(fetchFn: Fetch, server: string, method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  let res;
-  try {
-    res = await fetchFn(server, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      ...(signal ? { signal } : {}),
-    });
-  } catch {
-    throw new LookupError(`${host(server)} did not answer.`);
-  }
-  if (!res.ok) throw new LookupError(`${host(server)} answered with HTTP ${res.status}.`);
-  const body = (await res.json().catch(() => undefined)) as { result?: Record<string, unknown>; error?: unknown } | undefined;
-  if (!body || body.error || !body.result || typeof body.result !== 'object') throw new LookupError(`${host(server)} returned an error.`);
-  return body.result;
-}
 
 async function getTransaction(fetchFn: Fetch, server: string, hash: string, signal?: AbortSignal): Promise<Raw> {
   const r = await rpc(fetchFn, server, 'getTransaction', { hash }, signal);

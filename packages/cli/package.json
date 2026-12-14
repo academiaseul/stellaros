@@ -1,0 +1,22 @@
+{
+  "name": "@stellaros/cli",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "stellaros-explain: read what a Stellar transaction does from the command line, for scripts and AI agents. Never signs or submits.",
+  "bin": {
+    "stellaros-explain": "./bin/stellaros-explain.mjs"
+  },
+  "exports": {
+    ".": "./src/run.ts"
+  },
+  "scripts": {
+    "start": "node bin/stellaros-explain.mjs"
+  },
+  "dependencies": {
+    "@stellaros/explainer": "0.1.0",
+    "@stellaros/lookup": "0.0.0",
+    "tsx": "4.23.15"
+  }
+}
