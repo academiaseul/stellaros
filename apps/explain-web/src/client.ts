@@ -2,11 +2,13 @@
  * Fully client-side Explainer for static hosting (e.g. Vercel). The transaction is decoded in the
  * visitor's browser by the open-source Explainer; nothing is sent to any server. The one exception is
  * opt-in: the "Show US dollar values" button asks two public RPC servers for oracle prices (prices.ts),
- * sending only the asset names, never the transaction.
+ * sending only the asset names, never the transaction. A pasted transaction hash is also looked up on two
+ * public servers (lookup.ts), since the page cannot explain a hash without fetching its transaction.
  * Untrusted values (memos, asset codes, data entries) are only ever inserted as text.
  */
 import { Networks } from '@stellar/stellar-sdk';
 import { assetLabel, explain, explanationHash, type AuthEntryView, type EscrowTerms, type Explanation, type InvocationView, type NetworkName } from '@stellaros/explainer';
+import { asTxHash, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, recordedWarnings, TX_SERVERS, type OnLedger } from './lookup.js';
 import { amountsIn, crossCheckedPrices, formatPrice, formatUsd, host, PRICE_SERVERS, priceTime, PriceError, REFLECTOR_CEX_ORACLE, usdCents, type Fetch } from './prices.js';
 
 const PASSPHRASE_TO_NETWORK: Record<string, NetworkName> = {
@@ -40,13 +42,15 @@ export function parseInput(text: string, selected: NetworkName): { xdr: string; 
   return { xdr: t, network: selected };
 }
 
-function render(e: Explanation) {
-  const dangers = e.warnings.filter((w) => w.severity === 'danger');
+function render(e: Explanation, onLedger?: OnLedger) {
+  ledger(onLedger);
+  const shownWarnings = onLedger ? recordedWarnings(e.warnings) : e.warnings;
+  const dangers = shownWarnings.filter((w) => w.severity === 'danger');
   const verdict = $('verdict');
   if (e.completeness === 'partial' || dangers.length) {
     verdict.className = 'verdict block';
     verdict.textContent = e.completeness === 'partial' ? 'Not fully explained: do not sign without independent verification.' : `${dangers.length} serious warning${dangers.length === 1 ? '' : 's'}: read them before signing.`;
-  } else if (e.warnings.some((w) => w.severity === 'caution')) {
+  } else if (shownWarnings.some((w) => w.severity === 'caution')) {
     verdict.className = 'verdict review';
     verdict.textContent = 'Fully explained, with points to check.';
   } else {
@@ -56,8 +60,8 @@ function render(e: Explanation) {
 
   const warnings = $('warnings');
   warnings.replaceChildren();
-  if (!e.warnings.length) warnings.append(el('p', { class: 'hint' }, 'None.'));
-  for (const w of e.warnings)
+  if (!shownWarnings.length) warnings.append(el('p', { class: 'hint' }, 'None.'));
+  for (const w of shownWarnings)
     warnings.append(
       el('div', { class: `warn ${w.severity}` }, el('strong', {}, w.severity === 'danger' ? 'Danger' : w.severity === 'caution' ? 'Check' : 'Note'), ' ', w.opIndex !== undefined ? `(operation ${w.opIndex + 1}) ` : '', w.message, ' ', el('code', {}, w.code)),
     );
@@ -97,6 +101,21 @@ function render(e: Explanation) {
   $('raw').textContent = JSON.stringify(e, null, 2);
   dollars(e);
   $('result').hidden = false;
+}
+
+/** Where a looked-up transaction was recorded, and how it was checked. Hidden for pasted XDR. */
+function ledger(t: OnLedger | undefined) {
+  const panel = $('ledger-panel');
+  panel.hidden = !t;
+  if (!t) return;
+  const dl = $('ledger');
+  dl.replaceChildren();
+  const kv = (k: string, v: string | Node) => dl.append(el('dt', {}, k), el('dd', {}, v));
+  kv('Result', t.status === 'SUCCESS' ? `succeeded (${t.resultCode})` : `failed (${t.resultCode}): nothing it does below took effect, apart from the fee`);
+  kv('Ledger', `${t.ledger}, closed ${new Date(t.closedAt * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`);
+  kv('Hash', t.matched === 'transaction' ? t.hash : `${t.hash} (the transaction inside the fee-bump shown below)`);
+  kv('Checked', `${t.servers.map(host).join(' and ')} returned the same bytes, result and ledger, and the bytes hash to the hash you pasted.`);
+  kv('Look it up elsewhere', el('a', { href: `https://stellar.expert/explorer/${t.network === 'mainnet' ? 'public' : 'testnet'}/tx/${t.hash}`, rel: 'noopener noreferrer', target: '_blank' }, 'stellar.expert (opens another site)'));
 }
 
 /** Bumped on every new explanation, so a price answer for an earlier transaction is dropped. */
@@ -227,33 +246,88 @@ function authorisations(entries: AuthEntryView[], call: Record<string, unknown>)
   return dl;
 }
 
-function go() {
+const network = () => ($('network') as HTMLSelectElement).value as NetworkName;
+const fetchJson = fetch.bind(globalThis) as unknown as Fetch;
+
+/** Bumped on every Explain, so a slow lookup cannot overwrite a newer result. */
+let asked = 0;
+
+async function go() {
+  const id = ++asked;
   const error = $('error');
+  const button = $('go') as HTMLButtonElement;
   error.hidden = true;
-  try {
-    const { xdr, network } = parseInput(($('input') as HTMLTextAreaElement).value, ($('network') as HTMLSelectElement).value as NetworkName);
-    if (network !== ($('network') as HTMLSelectElement).value) ($('network') as HTMLSelectElement).value = network;
-    render(explain({ xdr, network }));
-  } catch (err) {
+  const fail = (message: string) => {
+    if (id !== asked) return;
     $('result').hidden = true;
-    error.textContent = (err as Error).message.startsWith('not a valid') ? `Could not read that transaction for ${($('network') as HTMLSelectElement).value}: ${(err as Error).message}` : (err as Error).message;
+    error.textContent = message;
     error.hidden = false;
+  };
+  const text = ($('input') as HTMLTextAreaElement).value;
+  const hash = asTxHash(text);
+  if (hash) {
+    const net = network();
+    if (!isLookupNetwork(net)) return fail('Transaction hashes can be looked up on mainnet or testnet only.');
+    button.disabled = true;
+    button.textContent = 'Asking two servers…';
+    try {
+      const t = await crossCheckedTransaction(hash, net, { fetch: fetchJson, signal: AbortSignal.timeout(20_000) });
+      if (id !== asked) return;
+      render(explain({ xdr: t.envelopeXdr, network: net }), t);
+    } catch (err) {
+      fail(err instanceof LookupError ? err.message : `Could not look up that hash on ${net}: ${(err as Error).message}`);
+    } finally {
+      if (id === asked) {
+        button.disabled = false;
+        button.textContent = 'Explain';
+      }
+    }
+    return;
+  }
+  try {
+    const { xdr, network: net } = parseInput(text, network());
+    if (net !== network()) ($('network') as HTMLSelectElement).value = net;
+    render(explain({ xdr, network: net }));
+  } catch (err) {
+    fail((err as Error).message.startsWith('not a valid') ? `Could not read that transaction for ${network()}: ${(err as Error).message}` : (err as Error).message);
+  }
+}
+
+/** Fills in the hash of a transaction recorded on testnet a few seconds ago, then explains it like any pasted hash. */
+async function recent() {
+  const link = $('recent');
+  link.setAttribute('aria-busy', 'true');
+  try {
+    const hash = await recentTransactionHash('testnet', { fetch: fetchJson, signal: AbortSignal.timeout(20_000) });
+    ($('input') as HTMLTextAreaElement).value = hash;
+    ($('network') as HTMLSelectElement).value = 'testnet';
+    await go();
+  } catch (err) {
+    $('error').textContent = err instanceof LookupError ? err.message : 'The testnet servers could not be reached.';
+    $('error').hidden = false;
+  } finally {
+    link.removeAttribute('aria-busy');
   }
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('DOMContentLoaded', () => {
-    $('go').addEventListener('click', go);
+    $('go').addEventListener('click', () => void go());
+    $('recent').addEventListener('click', (ev) => {
+      ev.preventDefault();
+      void recent();
+    });
+    $('servers-note').textContent = `A pasted transaction hash is looked up on two public servers (${TX_SERVERS.mainnet.map(host).join(' and ')} for mainnet; ${TX_SERVERS.testnet.map(host).join(' and ')} for testnet): they see your IP address and the hash. XDR and SEP-7 links never leave your browser.`;
     $('input').addEventListener('keydown', (ev) => {
       const k = ev as KeyboardEvent;
-      if ((k.ctrlKey || k.metaKey) && k.key === 'Enter') go();
+      if ((k.ctrlKey || k.metaKey) && k.key === 'Enter') void go();
     });
     for (const link of document.querySelectorAll<HTMLElement>('a[data-xdr]'))
       link.addEventListener('click', (ev) => {
         ev.preventDefault();
         ($('input') as HTMLTextAreaElement).value = link.dataset.xdr ?? '';
         ($('network') as HTMLSelectElement).value = link.dataset.network === 'mainnet' ? 'mainnet' : 'testnet';
-        go();
+        void go();
       });
   });
 }

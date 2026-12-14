@@ -74,11 +74,11 @@
 <body>
 <main>
   <h1>StellarOS <span class="sub">Transaction Explainer</span></h1>
-  <p class="lede">Paste a Stellar transaction (XDR) or a <code>web+stellar:tx</code> link. See exactly what it does, who must sign, and what could go wrong, before anyone signs.</p>
+  <p class="lede">Paste a Stellar transaction (XDR), a <code>web+stellar:tx</code> link or a transaction hash. See exactly what it does, who must sign, and what could go wrong, before anyone signs.</p>
 
   <section class="panel">
-    <label for="input">Transaction XDR or SEP-7 link</label>
-    <textarea id="input" spellcheck="false" autocomplete="off" placeholder="AAAAAgAAAAA…"></textarea>
+    <label for="input">Transaction XDR, SEP-7 link or transaction hash</label>
+    <textarea id="input" spellcheck="false" autocomplete="off" placeholder="AAAAAgAAAAA… or a 64-character transaction hash"></textarea>
     <div class="row">
       <label for="network" style="margin:0">Network</label>
       <select id="network">
@@ -88,10 +88,16 @@
       <button id="go" class="primary" type="button">Explain</button>
       <span class="hint">Nothing is signed, submitted or stored. No wallet connection.</span>
     </div>
+    <p class="hint" id="servers-note"></p>
+    <p class="hint"><a href="#" id="recent">Explain a transaction recorded on testnet a few seconds ago</a></p>
     <p id="error" class="error" role="alert" hidden></p>
   </section>
 
   <section id="result" hidden>
+    <div class="panel" id="ledger-panel" hidden>
+      <h2>Already on the ledger</h2>
+      <dl class="kv" id="ledger"></dl>
+    </div>
     <div id="verdict" class="verdict"></div>
     <div class="panel" id="warnings-panel">
       <h2>Warnings</h2>
