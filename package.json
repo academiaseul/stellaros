@@ -21,7 +21,7 @@
     "check:static": "npm run check:static -w @stellaros/explain-web"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "fast-check": "4.10.2",
     "typescript": "5.9.3",
     "vitest": "5.0.3",
