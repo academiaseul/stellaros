@@ -50,7 +50,7 @@ export interface OnLedger {
 
 type Raw = { status: 'SUCCESS' | 'FAILED'; envelopeXdr: string; resultXdr: string; ledger: number; createdAt: number } | 'NOT_FOUND';
 
-async function rpc(fetchFn: Fetch, server: string, method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+export async function rpc(fetchFn: Fetch, server: string, method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
   let res;
   try {
     res = await fetchFn(server, {

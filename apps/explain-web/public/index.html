@@ -67,6 +67,8 @@
   footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
   h1 .sub { font-weight: 400; color: var(--muted); }
   .usd-note { margin: 8px 0 0; }
+  .acct { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+  .acct h3 { font: 600 13px/1.4 var(--mono); margin: 0 0 6px; overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
 </style>
 <script src="/app.js" defer></script>
@@ -74,11 +76,11 @@
 <body>
 <main>
   <h1>StellarOS <span class="sub">Transaction Explainer</span></h1>
-  <p class="lede">Paste a Stellar transaction (XDR), a <code>web+stellar:tx</code> link or a transaction hash. See exactly what it does, who must sign, and what could go wrong, before anyone signs.</p>
+  <p class="lede">Paste a Stellar transaction (XDR), a <code>web+stellar:tx</code> link, a transaction hash or an account ID. See exactly what it does, who must sign, and what could go wrong, before anyone signs.</p>
 
   <section class="panel">
-    <label for="input">Transaction XDR, SEP-7 link or transaction hash</label>
-    <textarea id="input" spellcheck="false" autocomplete="off" placeholder="AAAAAgAAAAA… or a 64-character transaction hash"></textarea>
+    <label for="input">Transaction XDR, SEP-7 link, transaction hash or account ID</label>
+    <textarea id="input" spellcheck="false" autocomplete="off" placeholder="AAAAAgAAAAA…, a 64-character transaction hash, or an account ID (G…)"></textarea>
     <div class="row">
       <label for="network" style="margin:0">Network</label>
       <select id="network">
@@ -107,6 +109,10 @@
       <h2>What it does</h2>
       <ol class="ops" id="ops"></ol>
     </div>
+    <div class="panel" id="accounts-panel" hidden>
+      <h2>Account checks</h2>
+      <div id="accounts"></div>
+    </div>
     <div class="panel" id="usd-panel" hidden>
       <h2>US dollar values</h2>
       <div id="usd"></div>
@@ -119,6 +125,18 @@
       <h2>Envelope</h2>
       <dl class="kv" id="envelope"></dl>
       <details style="margin-top:12px"><summary>Full structured explanation (JSON)</summary><pre id="raw"></pre></details>
+    </div>
+  </section>
+
+  <section id="account-result" hidden>
+    <div class="panel">
+      <h2>Account</h2>
+      <dl class="kv" id="account-summary"></dl>
+    </div>
+    <div class="panel">
+      <h2>Who can sign for it</h2>
+      <dl class="kv" id="account-signers"></dl>
+      <div id="account-facts"></div>
     </div>
   </section>
 

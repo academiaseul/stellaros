@@ -31,6 +31,7 @@ To go further, paste a transaction of your own: build one in [Stellar Lab](https
 | Smart contracts (Soroban) | Contract calls and their authorisation entries: what each signature approves. |
 | [Trustless Work](https://github.com/Trustless-Work/trustless-work-smart-escrow) | Escrow contract calls (single-release and multi-release, versions 1 and 2) are read against Trustless Work's published contract interface. |
 | Transaction lookup | A pasted transaction hash is read with `getTransaction` from two public RPC servers per network, run by different operators, and the hash is recomputed from the returned bytes (details below). |
+| Account state | Accounts, trustlines and data entries are read with `getLedgerEntries` from the same two servers per network, and shown only when both return the same entries. |
 | [Reflector](https://reflector.network/docs) | Prices from Reflector's mainnet oracle contract [`CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN`](https://stellar.expert/explorer/public/contract/CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN), read through public Stellar RPC servers (`simulateTransaction`, read only). |
 
 **No secrets.** This repository holds no keys, API keys or passwords, and the page has no backend: it is static files with a strict Content Security Policy.
@@ -54,6 +55,7 @@ On the website, from the transaction alone:
 - **What each contract call authorises.** The page lists every authorisation entry and the calls it approves. A contract call counts as fully explained only when its entries approve exactly that call and, beneath it, only what the contract is known to need (for an escrow deposit, the token transfer of that deposit). An entry that approves more, such as a token transfer slipped in next to an approval, is flagged as dangerous: the contract being called could use it.
 - **Which threshold each part needs** (low, medium or high), for every account whose authority the transaction uses.
 - **A transaction by its hash** (mainnet and testnet), when it was recorded in the last 7 days or so. Details below.
+- **Account checks, if you ask** (mainnet and testnet), and **any account by its ID.** A button reads the accounts the transaction touches from two servers and adds what it finds. Details below.
 - **US dollar values, if you ask** (mainnet only). A button under "What it does" fetches prices from [Reflector](https://reflector.network/docs), an on-chain price oracle on Stellar, and shows a dollar estimate beside each exact amount, never instead of it. Details below.
 
 ### A transaction by its hash
@@ -65,6 +67,19 @@ Paste a 64-character transaction hash instead of the XDR, choose its network and
 - **The hash is checked here.** The page computes the hash of the bytes the servers returned, for the network you chose, and explains them only if it is the hash you pasted (or, for a fee-bump, the hash of the transaction inside it). So even two servers agreeing on the wrong bytes are caught.
 - **What you see:** an "Already on the ledger" panel (succeeded or failed, the ledger number and time, what was checked, and a link to look it up on stellar.expert), then the usual explanation of exactly what the transaction does.
 - **About 7 days of history.** Public RPC servers keep roughly the last week. An older transaction is reported as not found, never guessed: paste its XDR instead. The link **Explain a transaction recorded on testnet a few seconds ago** always has a fresh one.
+
+### Account checks
+
+A transaction alone does not say whether it will work. One click on **Check the accounts** reads the live state it depends on and adds it to the explanation.
+
+- **Only when you click.** Your browser then asks the same two servers per network for ledger entries (`getLedgerEntries`): the signing accounts, each payment's destination, its trustline and its memo setting, and the issuer of every asset. They see your IP address and those account IDs, never the transaction.
+- **They must agree.** A result is shown only when both servers return exactly the same entries. They are asked up to three times, because one can be a ledger behind; if they still differ, or one fails, nothing is shown and the explanation stays as it was.
+- **What it adds to the warnings:** the destination does not exist; the destination has no trustline for the asset, or one the issuer has not authorised; the destination asks for a memo and the transaction has none; the issuer can freeze the asset or claw it back; the issuer does not exist.
+- **Sequence number:** already used, not valid yet (other transactions must go first), or the next one.
+- **Who must sign, in numbers.** For each signing account: the weight the transaction needs and the weight of the signatures already attached.
+- **What the signers mean.** For each signing account, in sentences: who can pay alone, who can change the signers alone, the fewest signatures needed, and whether one lost key would lock the account. The lost-key check is the vault rules' lockout rule (`packages/policy`, rule C1) run on what the chain shows.
+- **An account ID on its own.** Paste a `G…` address to see its balance, sequence number, home domain (its own claim), what it can do to holders of assets it issues, its signers and thresholds, and the same sentences.
+- **Limits.** The chain does not say who holds a key or on what device, so the rules about people and devices are not applied. For a transaction already on the ledger, the state is today's, not the state when it was recorded. Contract (`C…`) and muxed destinations are checked by their base account only; contract token balances are not read.
 
 ### US dollar values from Reflector
 
@@ -83,7 +98,7 @@ The library (`packages/explainer`) does more when a program passes it account de
 - issued assets in Stellar Asset Contract calls that the transaction itself does not name (see above);
 - checks against an asset registry the program supplies (look-alikes of known assets, unverified issuers, issuers that can freeze balances or claw them back), for payments, token contract calls and escrow tokens.
 
-The website does not look up accounts, so it shows none of these.
+With account checks (above) the website now supplies the first two, and the issuer's freeze and clawback settings from the issuer's own account. It has no asset registry, so it does not judge look-alikes or verify issuers.
 
 The output is regression-tested against a **golden corpus** of 22 transactions in `packages/explainer/corpus/`. Any change in an explanation fails the tests until it is reviewed.
 
@@ -105,7 +120,7 @@ There is also a small Node server version: `npm start`, then open http://127.0.0
 | --- | --- |
 | `packages/explainer` | The decoder: XDR in, a structured explanation out. Pure and offline. Built on `@stellar/stellar-sdk`. |
 | `packages/money` | Exact amounts as integers and decimal strings. Floating-point numbers are never used for money. |
-| `packages/policy` | The vault rules: a checker for multisig signer setups (who can pay, who can change signers, what happens when a key is lost) and a compiler from people and roles to weights and thresholds. Pure, property-tested against brute force. Not used by the page yet; the account checks will build on it. |
+| `packages/policy` | The vault rules: a checker for multisig signer setups (who can pay, who can change signers, what happens when a key is lost) and a compiler from people and roles to weights and thresholds. Pure, property-tested against brute force. The account checks use its lockout rule. |
 | `apps/explain-web` | The web page and the optional Node server. Strict Content Security Policy; every value from a transaction is shown as text, never as HTML. |
 
 Checks: `npm run check` (TypeScript strict type check plus all tests, including property-based tests with fast-check).
@@ -135,8 +150,9 @@ This project is also entered in **Stellar Hacks: Full Orbit** (DoraHacks, sponso
 **Built during Full Orbit** (from 14 December 2026):
 
 - **Explain a transaction by its hash**, cross-checked between two independent servers per network and verified against the hash computed in the browser (see "A transaction by its hash" above), with an "Already on the ledger" panel and a link to explain a live testnet transaction. For a recorded transaction whose time limit has passed since, the "expired: it will be rejected" danger becomes a note, because it was valid when recorded. Covered by 20 unit tests against a fake server: agreement, disagreement on bytes, result or ledger, a hash that doesn't match, a testnet transaction looked up as mainnet, fee-bumps, servers that fail, and the expiry note.
+- **Account checks, cross-checked between the two servers** (see "Account checks" above): destinations, trustlines, memo settings, issuers, the sequence number, signing weights, and what each signing account's signers mean; plus looking up any account by its ID. Covered by 29 unit tests against a fake server: agreement, a retry when one server is a ledger behind, lasting disagreement, a server that returns entries nobody asked for or another account's entry, decoding, each signer sentence, and each finding.
 
-**Brought over, not built, during Full Orbit.** On 14 December 2026 we copied `packages/policy` (the vault rules: 330 lines and 29 tests) from the larger private project this Explainer comes from, without its history. It existed before 14 December and is not part of what we submit as new work. We brought it over because the next feature, account checks ("who can sign for this account, and is that setup safe?"), builds on it; that feature will be listed above when it is built.
+**Brought over, not built, during Full Orbit.** On 14 December 2026 we copied `packages/policy` (the vault rules: 330 lines and 29 tests) from the larger private project this Explainer comes from, without its history. It existed before 14 December and is not part of what we submit as new work. We brought it over because the next feature, account checks ("who can sign for this account, and is that setup safe?"), builds on it: the account checks listed above use its lockout rule.
 
 **Evidence: real transactions explained by their hash** (14 December 2026). The servers keep these for about 7 days; stellar.expert keeps them longer.
 
