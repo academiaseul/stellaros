@@ -61,6 +61,12 @@ echo $?    # 0 clear · 1 points to review · 2 do not sign · 3 could not be do
 - A person merges. An agent does not merge its own work.
 - If AI wrote the code, the pull request says so and names the model.
 
+## Where the agent runs
+
+- This repository is public, so a coding agent on a machine or model server you do not own may work on it. Check first that the owner of that machine agrees to it being used for an outside project.
+- Only this repository goes there. Never clone the private product repository on such a machine and never paste its code or documents into a model served from it.
+- API keys stay in an environment variable on that machine: never in the repository, a chat or a shared screen.
+
 ## Working with a small output limit
 
 Some models can write only a few thousand tokens per answer. To stay inside that:
