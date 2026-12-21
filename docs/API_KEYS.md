@@ -14,7 +14,7 @@ Status: testnet only, like the rest of the project. Keys start with `sos_test_`.
 | | invite members, or create, list or revoke API keys |
 | | reach another organisation |
 
-This follows the project's third invariant, *login is not signing*. A route accepts a key only if it names a scope for it; every other route refuses keys with `403 API_KEY_SCOPE`. A leaked key can fill the inbox with proposals; it cannot move money. Fields in a request body can never set the organisation, the person or the key a request acts for: those come only from the URL and the key.
+This follows the project's third invariant, *login is not signing*. A route accepts a key only if it names a scope for it; every other route that needs a caller refuses keys with `403 API_KEY_SCOPE`. A leaked key can fill the inbox with proposals; it cannot move money. Fields in a request body can never set the organisation, the person or the key a request acts for: those come only from the URL and the key.
 
 A key acts for the owner or admin who created it. It stops working at once when it is revoked, and when that person is no longer an owner or admin.
 
@@ -76,6 +76,8 @@ In the audit log, a proposal made with a key has the actor `apikey:<prefix>` and
 | 409 | `IDEMPOTENCY_KEY_REUSED` | the `Idempotency-Key` belongs to another request |
 | 429 | `RATE_LIMITED` | more than 120 requests in one clock minute with this key (refused requests count too) |
 
+Every route, its request fields and every error code: [API.md](API.md), and the same as an OpenAPI 3.1 document in [openapi.json](openapi.json).
+
 ## Not built yet
 
-Keys are created through the API; the console's Team screen does not have a panel for them yet. Signed webhooks, the OpenAPI description and the SDK are the next steps in the [roadmap](../ROADMAP.md).
+Keys are created through the API; the console's Team screen does not have a panel for them yet. Signed webhooks and the SDK are the next steps in the [roadmap](../ROADMAP.md).

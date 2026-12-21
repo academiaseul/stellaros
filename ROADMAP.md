@@ -16,7 +16,7 @@ Status today: **testnet only, no security review yet.** Dates are targets, not p
 The flow the Treasury Console uses becomes a documented public API.
 
 - **API keys for systems**, scoped per organisation and vault. Keys can propose and read; they can never sign (login is not signing).
-- **OpenAPI description** of `/v1`, generated from the server's own schemas, and reference docs.
+- **OpenAPI description** of `/v1`, generated from the server's own routes, and reference docs. *Built (21 December 2026): [docs/API.md](docs/API.md), [docs/openapi.json](docs/openapi.json), and `GET /v1/openapi.json` on every server. A reference page on the website is still to come.*
 - **TypeScript SDK** first (`propose`, `explain`, `status`, `audit`), then Python.
 - **Signed webhooks**: proposal created, signature added, submitted, confirmed, failed, expired. Each delivery signed, retried, and in the audit log.
 - **Idempotency keys** so a retried request never makes a second payment.

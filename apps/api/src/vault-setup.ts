@@ -162,7 +162,7 @@ export class VaultSetupService {
     if (!s.new_account) throw err('NOT_FUNDED', 409, 'fund the new account first');
     if (s.completed_at) throw err('ALREADY_DONE', 409, 'this vault is already set up');
     const state = await this.chain.getAccount(s.new_account);
-    if (!state) throw err('ACCOUNT_NOT_FOUND', 409, 'the new account is not on the ledger yet; try again in a few seconds');
+    if (!state) throw err('ACCOUNT_NOT_READY', 409, 'the new account is not on the ledger yet; try again in a few seconds');
     if (state.signers.length > 0 || state.masterWeight !== 1) throw err('NOT_FRESH', 409, 'the account is not fresh (it already has signers or a changed master key)');
 
     // Re-check the plan with the real account key as master before building, with each key's device
@@ -210,7 +210,11 @@ export class VaultSetupService {
   async submit(ticket: string, signedXdr: string) {
     const s = await this.setup(ticket);
     if (!s.tx_xdr || !s.tx_hash || !s.new_account) throw err('NOT_BUILT', 409, 'build the setup transaction first');
-    if (s.completed_at) return { walletId: s.wallet_id, status: 'active' };
+    if (s.completed_at) {
+      // Sent again after it finished: the same answer as the first time, from what was stored.
+      const w = (await this.db.query<{ status: 'active' | 'read_only' }>('SELECT status FROM wallets WHERE id = $1', [s.wallet_id])).rows[0];
+      return { walletId: s.wallet_id, status: w?.status ?? 'active', address: s.new_account };
+    }
     let signed: Transaction;
     try {
       signed = TransactionBuilder.fromXDR(signedXdr, this.passphrase) as Transaction;
