@@ -52,7 +52,7 @@ curl -X POST https://<api>/v1/orgs/$ORG/proposals \
   -d '{"walletId":"<vault id>","destination":"G…","asset":{"code":"XLM"},"amount":"3","memo":"INV-42"}'
 ```
 
-- **`Idempotency-Key` is required** (8 to 128 characters). Sending the same request again with the same API key returns the same proposal; it never makes a second payment. An `Idempotency-Key` already used for another vault, by another API key or by a person answers `409 IDEMPOTENCY_KEY_REUSED` and shows nothing of that proposal.
+- **`Idempotency-Key` is required** (8 to 128 characters). Sending the same request again with the same API key returns the same proposal; it never makes a second payment. An `Idempotency-Key` already used for another payment or vault, by another API key or by a person answers `409 IDEMPOTENCY_KEY_REUSED` and shows nothing of that proposal.
 - Amounts are decimal strings, never numbers.
 - The answer has `proposalId`, `state`, the plain-language `explanation` and `roundId`. Approvers then sign in the console.
 

@@ -105,8 +105,13 @@ describe('KernelService: happy path', () => {
 
   it('is idempotent on the idempotency key', async () => {
     const { w, p } = await importAndPropose('same');
-    const again = await svc.proposePayment({ orgId, actor: people.pam!, walletId: w.walletId, idempotencyKey: 'same', destination: payee.publicKey(), asset: { code: 'XLM' }, amount: '999', memo: 'x' });
+    const same = { orgId, actor: people.pam!, walletId: w.walletId, idempotencyKey: 'same', destination: payee.publicKey(), asset: { code: 'XLM' } as const, memo: 'INV-42' };
+    const again = await svc.proposePayment({ ...same, amount: '12.50' });
     expect(again.proposalId).toBe(p.proposalId);
+    // Another payment, or another person, under the same key is not a retry: nobody is told
+    // "created" for a payment that is not the one they sent.
+    await expect(svc.proposePayment({ ...same, amount: '999' })).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED', status: 409 });
+    await expect(svc.proposePayment({ ...same, amount: '12.5', actor: people.cy! })).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED', status: 409 });
   });
 
   it('allows one open round per vault (lanes off until device spikes pass)', async () => {

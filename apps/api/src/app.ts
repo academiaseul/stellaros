@@ -407,7 +407,8 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       // 409 KEY_TAKEN when it belongs to someone else.
       async (req, reply) => {
         const personId = await actor(req);
-        const { status } = await service.registerSigningKey({ ...req.body, personId });
+        const { publicKey, deviceClass, signerRole, proof } = req.body;
+        const { status } = await service.registerSigningKey({ personId, publicKey, deviceClass, proof, ...(signerRole !== undefined ? { signerRole } : {}) });
         return reply.status(status === 'registered' ? 201 : 200).send({ publicKey: req.body.publicKey, status });
       },
     );

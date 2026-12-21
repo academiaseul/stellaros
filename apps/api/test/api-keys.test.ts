@@ -356,6 +356,12 @@ describe('review findings (21 December 2026): each of these was possible before 
     const second = await newKey({ name: 'second', scopes: ['propose'] });
     expect((await propose(second.key, 'invoice-2026-0001', walletB)).statusCode).toBe(409);
     expect((await propose(full.key, 'invoice-2026-0001', walletB)).json().proposalId).toBe(onB.proposalId);
+    // The same key with another amount is another request: 409, not "created".
+    const other = await app.inject({ method: 'POST', url: `/v1/orgs/${org}/proposals`, headers: { ...bearer(full.key), 'idempotency-key': 'invoice-2026-0001' }, payload: { walletId: walletB, destination: payee.publicKey(), asset: { code: 'XLM' }, amount: '777', memo: 'INV-42' } });
+    expect(code(other)).toBe('IDEMPOTENCY_KEY_REUSED');
+    // "3" and "3.0000000" are the same amount.
+    const sameAmount = await app.inject({ method: 'POST', url: `/v1/orgs/${org}/proposals`, headers: { ...bearer(full.key), 'idempotency-key': 'invoice-2026-0001' }, payload: { walletId: walletB, destination: payee.publicKey(), asset: { code: 'XLM' }, amount: '3.0000000', memo: 'INV-42' } });
+    expect(sameAmount.json().proposalId).toBe(onB.proposalId);
     expect((await db.query('SELECT 1 FROM proposals')).rows).toHaveLength(1);
   });
 

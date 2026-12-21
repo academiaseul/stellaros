@@ -448,13 +448,31 @@ export class KernelService {
     apiKey?: { id: string; prefix: string };
   }) {
     await this.requireRole(input.orgId, input.actor, ['owner', 'admin', 'preparer', 'approver']);
-    const existing = (await this.db.query<{ id: string; wallet_id: string; api_key_id: string | null }>('SELECT id, wallet_id, api_key_id FROM proposals WHERE org_id = $1 AND idempotency_key = $2', [input.orgId, input.idempotencyKey])).rows[0];
+    const existing = (
+      await this.db.query<{ id: string; wallet_id: string; api_key_id: string | null; created_by: string; intent: { destination?: string; amount?: string; memo?: string | null; asset?: { code?: string; issuer?: string } } }>(
+        `SELECT p.id, p.wallet_id, p.api_key_id, p.created_by, rv.intent
+           FROM proposals p JOIN proposal_revisions rv ON rv.proposal_id = p.id AND rv.rev = 1
+          WHERE p.org_id = $1 AND p.idempotency_key = $2`,
+        [input.orgId, input.idempotencyKey],
+      )
+    ).rows[0];
     if (existing) {
-      // A retry gets its proposal back only when it is the same request: the same vault, made the
-      // same way (the same API key, or a person). Anything else learns nothing about the proposal:
-      // an API key limited to one vault, or without the 'read' scope, must not read through a retry.
-      if (existing.wallet_id !== input.walletId || existing.api_key_id !== (input.apiKey?.id ?? null))
-        throw err('IDEMPOTENCY_KEY_REUSED', 409, 'this Idempotency-Key was already used for another request');
+      // A retry gets its proposal back only when it is the same request: the same vault and payment,
+      // from the same caller (the same API key, or the same person). Anything else learns nothing
+      // about the proposal: an API key limited to one vault, or without the 'read' scope, must not
+      // read through a retry, and nobody is told "created" for a payment that is not the one they sent.
+      const plain = (a: string | undefined) => (a ?? '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+      const was = existing.intent;
+      const same =
+        existing.wallet_id === input.walletId &&
+        existing.api_key_id === (input.apiKey?.id ?? null) &&
+        existing.created_by === input.actor &&
+        was.destination === input.destination &&
+        plain(was.amount) === plain(input.amount) &&
+        (was.memo ?? null) === (input.memo ?? null) &&
+        was.asset?.code === input.asset.code &&
+        (was.asset?.issuer ?? '') === ('issuer' in input.asset ? input.asset.issuer : '');
+      if (!same) throw err('IDEMPOTENCY_KEY_REUSED', 409, 'this Idempotency-Key was already used for another request');
       return this.getProposal(input.orgId, input.actor, existing.id);
     }
 
