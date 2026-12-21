@@ -115,7 +115,7 @@ describe('create a vault from the console', () => {
     await kernel.importVault({ orgId: org.orgId, actor: pid('cy'), address: temp.publicKey(), purpose: 'operating' });
     const tx = TransactionBuilder.fromXDR(built.txXdr, Networks.TESTNET) as Transaction;
     tx.sign(temp);
-    await expect(vs.submit(ticket, tx.toXDR())).rejects.toThrow(/duplicate key/); // inside the import, after the roles were written
+    await expect(vs.submit(ticket, tx.toXDR())).rejects.toThrow(/already a vault/); // inside the import, after the roles were written (409 ALREADY_IMPORTED)
     const role = (await db.query<{ signer_role: string | null }>('SELECT signer_role FROM signing_keys WHERE public_key = $1', [keys.safe.publicKey()])).rows[0]!.signer_role;
     expect(role).toBeNull();
     expect((await db.query<{ completed_at: string | null }>('SELECT completed_at FROM vault_setups')).rows[0]!.completed_at).toBeNull();

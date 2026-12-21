@@ -351,6 +351,8 @@ export class KernelService {
     const walletId = randomUUID();
     return this.db.tx(async (t) => {
       await within.before?.(t, state);
+      const dup = await t.query('SELECT 1 FROM wallets WHERE org_id = $1 AND address = $2', [input.orgId, input.address]);
+      if (dup.rows.length) throw err('ALREADY_IMPORTED', 409, 'this account is already a vault of this organisation');
       const { config, unknownKeys } = await this.signerConfig(t, input.orgId, state);
       const report = checkSignerConfig(config);
       const status = report.ok ? 'active' : 'read_only';
@@ -358,10 +360,13 @@ export class KernelService {
       // vault setup that gives a shared key another role cannot change how this vault is checked.
       const roles: SignerRoles = Object.fromEntries(config.signers.map((s) => [s.key, s.role]));
       const checkerReport: CheckerReportJson = { ...report, unknownKeys, roles };
-      await t.query(
-        `INSERT INTO wallets (id, org_id, kind, purpose, address, status, observed, checker_report) VALUES ($1, $2, 'vault_g', $3, $4, $5, $6, $7)`,
+      // The insert decides: two imports of one account at the same moment both pass the check above.
+      const inserted = await t.query(
+        `INSERT INTO wallets (id, org_id, kind, purpose, address, status, observed, checker_report) VALUES ($1, $2, 'vault_g', $3, $4, $5, $6, $7)
+         ON CONFLICT (org_id, address) DO NOTHING RETURNING id`,
         [walletId, input.orgId, input.purpose, input.address, status, JSON.stringify(observedJson(state)), JSON.stringify(checkerReport)],
       );
+      if (!inserted.rows.length) throw err('ALREADY_IMPORTED', 409, 'this account is already a vault of this organisation');
       await t.query('INSERT INTO sequence_lanes (wallet_id, base_seq) VALUES ($1, $2)', [walletId, state.sequence.toString()]);
       await this.audit(t, input.orgId, 'wallet.imported', `wallet:${walletId}`, `person:${input.actor}`, {
         address: input.address,
@@ -498,7 +503,7 @@ export class KernelService {
 
     // Fresh, cross-checked chain state for the source (step 3 needs it; step 4 needs the sequence).
     const state = await this.chain.getAccount(wallet.address);
-    if (!state) throw err('ACCOUNT_NOT_FOUND', 409, 'vault account no longer exists');
+    if (!state) throw err('VAULT_ACCOUNT_GONE', 409, 'vault account no longer exists');
     // The vault passed the safety checks when it was added; it must still pass them now, on its
     // signers as the chain shows them, with the signer roles it was added with and each key's holder
     // and device class as they are today. Turning the declared-hardware switch off (D1) makes a vault
@@ -675,7 +680,7 @@ export class KernelService {
       if (cur?.state !== 'open') throw err('ROUND_NOT_OPEN', 409, `round is ${cur?.state ?? 'gone'}`);
       const added = await t.query('INSERT INTO signatures (round_id, public_key, signature, person_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING public_key', [input.roundId, input.publicKey, input.signature, input.actor]);
       // The same key signing again changes nothing and is not recorded twice.
-      if (added.rows.length) await this.audit(t, r.org_id, 'signature.added', `round:${input.roundId}`, `person:${input.actor}`, { publicKey: input.publicKey, txHash: r.tx_hash });
+      if (added.rows.length) await this.audit(t, r.org_id, 'signature.added', `round:${input.roundId}`, `person:${input.actor}`, { proposalId: r.proposal_id, publicKey: input.publicKey, txHash: r.tx_hash });
     });
 
     // Try to assemble with everything collected so far (dry run on a fresh copy).

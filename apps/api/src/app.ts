@@ -4,13 +4,15 @@
  * Authentication: SSO/OIDC is not built yet. In development only, the caller is identified by the
  * `x-dev-person` header. buildApp refuses `devAuth` when NODE_ENV=production.
  */
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KernelService, ServiceError, type Role } from './service.js';
 import { AuthError, type AuthService } from './auth.js';
 import { REGISTRATION_STEP_UP_MS, SIGNER_ROLES, type KeyRegistrationService, type RegistrationMethod } from './key-registration.js';
 import type { PlanMember, VaultSetupService } from './vault-setup.js';
+import type { WebhookService } from './webhooks.js';
+import { buildOpenApi, collectRoutes, type CollectedRoute } from './openapi.js';
 import { API_KEY_PREFIX, API_KEY_STEP_UP_MS, type ApiKeyScope, type ApiKeyService, type ApiKeyUse } from './api-keys.js';
 
 export interface AppOptions {
@@ -34,6 +36,10 @@ export interface AppOptions {
   keyRegistration?: KeyRegistrationService;
   /** API keys for systems (developer API). Needs `auth`. */
   apiKeys?: ApiKeyService;
+  /** Signed webhooks (developer API). Needs `auth`. */
+  webhooks?: WebhookService;
+  /** Called once the server is ready, with the routes the API reference is built from. */
+  onRoutes?: (routes: CollectedRoute[]) => void;
 }
 
 const SESSION_COOKIE = 'sos_session';
@@ -45,16 +51,44 @@ function readCookie(header: string | undefined, name: string): string | undefine
   return undefined;
 }
 
-const uuid = { type: 'string', pattern: '^[0-9a-f-]{36}$' } as const;
+const uuid = { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' } as const;
+const UUID = new RegExp(uuid.pattern);
 const gkey = { type: 'string', pattern: '^G[A-Z2-7]{55}$' } as const;
 const amount = { type: 'string', pattern: '^(0|[1-9][0-9]*)(\\.[0-9]+)?$' } as const;
 
 export function buildApp(service: KernelService, opts: AppOptions): FastifyInstance {
   if (opts.devAuth && process.env.NODE_ENV === 'production') throw new Error('development authentication cannot run in production');
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 256 * 1024 });
+  const app = Fastify({
+    logger: opts.logger ?? false,
+    bodyLimit: 256 * 1024,
+    // An address the framework cannot even parse answers in the same shape as every other error.
+    frameworkErrors: (_error, _req, reply) => (reply as unknown as FastifyReply).status(400).send({ error: { code: 'BAD_REQUEST', message: 'malformed URL' } }),
+  });
+
+  // Every `:orgId` and `:id` in a path is an id. A route that does not say so itself gets the check
+  // here, so a malformed id answers 400 BAD_REQUEST on every route instead of failing in the database.
+  app.addHook('onRoute', (r) => {
+    const names = [...r.url.matchAll(/:([A-Za-z]+)/g)].map((m) => m[1]!);
+    if (!names.length || r.schema?.params) return;
+    r.schema = { ...r.schema, params: { type: 'object', properties: Object.fromEntries(names.map((n) => [n, uuid])) } };
+  });
+  // A POST sent with no body at all is read as {}, like an empty JSON body below, so a route whose
+  // body fields are all optional (reject, cancel) does not refuse it.
+  app.addHook('preValidation', async (req) => {
+    if (req.method === 'POST' && req.body === undefined) req.body = {};
+  });
+  // The API reference is built from the routes as they are registered (openapi.ts).
+  const routes = collectRoutes(app);
+  if (opts.onRoutes) {
+    const tell = opts.onRoutes;
+    app.addHook('onReady', async () => {
+      tell(routes);
+    });
+  }
 
   // Treat an empty JSON body as {} (clients often POST without a body); reject malformed JSON with 400.
-  app.removeContentTypeParser('application/json');
+  // JSON is the only body type: anything else answers 415 UNSUPPORTED_MEDIA_TYPE.
+  app.removeContentTypeParser(['application/json', 'text/plain']);
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
     const text = typeof body === 'string' ? body.trim() : '';
     if (!text) return done(null, {});
@@ -87,7 +121,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
 
   const devPerson = (req: FastifyRequest): string | undefined => {
     const dev = req.headers['x-dev-person'];
-    return opts.devAuth && typeof dev === 'string' && /^[0-9a-f-]{36}$/.test(dev) ? dev : undefined;
+    return opts.devAuth && typeof dev === 'string' && UUID.test(dev) ? dev : undefined;
   };
   /** The signing ticket the request authenticates with, if any (the dev header takes precedence). */
   const ticketOf = (req: FastifyRequest): string | undefined => {
@@ -155,10 +189,17 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     if (error instanceof AuthError) return reply.status(error.code === 'STEP_UP_REQUIRED' ? 403 : 401).send({ error: { code: error.code, message: error.message } });
     const e = error as { validation?: unknown; statusCode?: number; message: string };
     if (e.validation) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: e.message } });
-    if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: { code: 'BAD_REQUEST', message: e.message } });
+    // One code, one status: a body that is too large or not JSON has its own code; anything else the
+    // framework refuses before a handler runs is a malformed request.
+    if (e.statusCode === 413) return reply.status(413).send({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'the request body is larger than 256 KB' } });
+    if (e.statusCode === 415) return reply.status(415).send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'send the request body as application/json' } });
+    if (e.statusCode && e.statusCode < 500) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: e.message } });
     app.log.error(error);
     return reply.status(500).send({ error: { code: 'INTERNAL', message: 'internal error' } });
   });
+
+  // An address that is not a route answers in the same shape as every other error.
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'no such route' } }));
 
   // Preflight route so OPTIONS requests reach the CORS hook above (which answers them).
   app.options('/*', async (_req, reply) => reply.status(403).send());
@@ -177,6 +218,11 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
   }
 
   app.get('/healthz', async () => ({ ok: true }));
+
+  // The API reference for this server's routes, as an OpenAPI 3.1 document. Public: it says nothing
+  // that the open-source code does not, and holds no data.
+  let reference: unknown;
+  app.get('/v1/openapi.json', async () => (reference ??= buildOpenApi(routes)));
 
   // ------------------------------------------------------------------------------------------
   // Login (ADR 019)
@@ -489,8 +535,10 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     async (req) => roundWrite(req, req.params.id, (actor) => service.addSignature({ ...req.body, actor, roundId: req.params.id })),
   );
 
-  app.post<{ Params: { id: string }; Body: { reason?: string } }>('/v1/rounds/:id/reject', async (req) =>
-    roundWrite(req, req.params.id, (actor) => service.rejectRound({ actor, roundId: req.params.id, ...(req.body?.reason ? { reason: req.body.reason } : {}) })),
+  app.post<{ Params: { id: string }; Body: { reason?: string } }>(
+    '/v1/rounds/:id/reject',
+    { schema: { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 500 } } } } },
+    async (req) => roundWrite(req, req.params.id, (actor) => service.rejectRound({ actor, roundId: req.params.id, ...(req.body?.reason ? { reason: req.body.reason } : {}) })),
   );
 
   /**
@@ -522,19 +570,22 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
   // ------------------------------------------------------------------------------------------
   // API keys for systems. Managed from the console only: a session cookie from the console origin,
   // never a Bearer token of any kind, so a key can never create, list or revoke keys.
+  /**
+   * A console session and nothing else: the session cookie, from the console origin for writes,
+   * never a Bearer token of any kind. For what is managed from the console only (API keys, webhooks).
+   */
+  const consoleSession = async (req: FastifyRequest, stepUpWithinMs?: number): Promise<string> => {
+    noApiKey(req);
+    if (req.headers.authorization !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'this is managed from a console session only');
+    const dev = devPerson(req);
+    if (dev) return dev;
+    const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+    if (!opts.auth || !cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
+    if (req.method !== 'GET' && (!opts.consoleOrigin || req.headers.origin !== opts.consoleOrigin)) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+    return opts.auth.resolveSession(cookie, stepUpWithinMs === undefined ? {} : { stepUpWithinMs });
+  };
   if (opts.auth && opts.apiKeys) {
-    const auth = opts.auth;
     const keys = opts.apiKeys;
-    const consoleSession = async (req: FastifyRequest, stepUpWithinMs?: number): Promise<string> => {
-      noApiKey(req);
-      if (req.headers.authorization !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'API keys are managed from a console session only');
-      const dev = devPerson(req);
-      if (dev) return dev;
-      const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
-      if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
-      if (req.method !== 'GET' && (!opts.consoleOrigin || req.headers.origin !== opts.consoleOrigin)) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
-      return auth.resolveSession(cookie, stepUpWithinMs === undefined ? {} : { stepUpWithinMs });
-    };
     app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/api-keys', { schema: { params: { type: 'object', properties: { orgId: uuid } } } }, async (req) => keys.list(req.params.orgId, await consoleSession(req)));
     app.post<{ Params: { orgId: string }; Body: { name: string; scopes: ApiKeyScope[]; walletIds?: string[] } }>(
       '/v1/orgs/:orgId/api-keys',
@@ -561,6 +612,42 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       { schema: { params: { type: 'object', properties: { orgId: uuid, id: uuid } } } },
       async (req) => keys.revoke(req.params.orgId, await consoleSession(req), req.params.id),
     );
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Signed webhooks. Managed from the console only, like API keys: a key can never add an address
+  // that would then be told about every payment.
+  if (opts.auth && opts.webhooks) {
+    const hooks = opts.webhooks;
+    const org = { type: 'object', properties: { orgId: uuid } } as const;
+    const one = { type: 'object', properties: { orgId: uuid, id: uuid } } as const;
+    app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/webhooks', { schema: { params: org } }, async (req) => hooks.list(req.params.orgId, await consoleSession(req)));
+    app.post<{ Params: { orgId: string }; Body: { url: string; events?: string[] } }>(
+      '/v1/orgs/:orgId/webhooks',
+      {
+        schema: {
+          params: org,
+          body: {
+            type: 'object',
+            required: ['url'],
+            additionalProperties: false,
+            properties: { url: { type: 'string', minLength: 10, maxLength: 2000 }, events: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', maxLength: 40 } } },
+          },
+        },
+      },
+      // A sign-in less than 15 minutes old (STEP_UP_REQUIRED otherwise), as for an API key. Named
+      // fields only: nothing in the body can set the organisation or the person.
+      async (req, reply) => {
+        const actor = await consoleSession(req, hooks.stepUpMs);
+        const { url, events } = req.body;
+        return reply.status(201).send(await hooks.create({ orgId: req.params.orgId, actor, url, ...(events !== undefined ? { events } : {}) }));
+      },
+    );
+    app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/delete', { schema: { params: one } }, async (req) => hooks.remove(req.params.orgId, await consoleSession(req), req.params.id));
+    app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/test', { schema: { params: one } }, async (req, reply) =>
+      reply.status(202).send(await hooks.test(req.params.orgId, await consoleSession(req), req.params.id)),
+    );
+    app.get<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/deliveries', { schema: { params: one } }, async (req) => hooks.deliveries(req.params.orgId, await consoleSession(req), req.params.id));
   }
 
   return app;
