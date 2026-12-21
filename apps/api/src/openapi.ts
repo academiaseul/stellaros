@@ -22,9 +22,11 @@ export const ERRORS: Record<string, { status: number; meaning: string }> = {
   AMOUNT_OVERFLOW: { status: 400, meaning: 'The amount is larger than the network can hold.' },
   AMOUNT_PRECISION: { status: 400, meaning: 'The amount has more than 7 decimal places.' },
   BAD_REQUEST: { status: 400, meaning: 'The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.' },
+  BAD_EVENTS: { status: 400, meaning: 'A webhook’s `events` must be left out for every event, or list event types from the reference.' },
   BAD_NAME: { status: 400, meaning: 'An API key needs a name of 1 to 80 characters.' },
   BAD_PROOF: { status: 400, meaning: 'The signed proof of key ownership does not verify for this person and key.' },
   BAD_SCOPES: { status: 400, meaning: 'Scopes must be one or both of `propose` and `read`.' },
+  BAD_URL: { status: 400, meaning: 'A webhook address must be a public `https://` host name: no IP address, no user name or password, no local or internal name.' },
   BAD_WALLETS: { status: 400, meaning: '`walletIds` must list at least one vault of this organisation, or be left out.' },
   DECLARED_HARDWARE_IN_APP: { status: 400, meaning: 'A key generated on the signing page can never be declared a hardware key.' },
   DECLARED_NOT_HARDWARE: { status: 400, meaning: 'Only a hardware key can be declared hardware.' },
@@ -66,7 +68,7 @@ export const ERRORS: Record<string, { status: number; meaning: string }> = {
   TICKET_SCOPE: { status: 403, meaning: 'A signing link only works on its own payment, and never where a console session is required.' },
   // 404
   ACCOUNT_NOT_FOUND: { status: 404, meaning: 'The account does not exist on this network.' },
-  NOT_FOUND: { status: 404, meaning: 'No such route, or no such person, vault, proposal, signing round or API key in this organisation.' },
+  NOT_FOUND: { status: 404, meaning: 'No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.' },
   // 409: the request is fine, the state it meets is not. Often worth another try later.
   ACCOUNT_NOT_READY: { status: 409, meaning: 'The new vault account is not on the ledger yet. Try again in a few seconds.' },
   ALREADY_IMPORTED: { status: 409, meaning: 'This account is already a vault of this organisation.' },
@@ -84,6 +86,7 @@ export const ERRORS: Record<string, { status: number; meaning: string }> = {
   SETUP_CHANGED: { status: 409, meaning: 'The vault setup changed while its transaction was being built. Try again.' },
   SETUP_NOT_APPLIED: { status: 409, meaning: 'The account on the network is not set up as planned yet. Try again in a minute.' },
   SETUP_PENDING: { status: 409, meaning: 'The network has not confirmed the setup transaction yet. Try again in a minute.' },
+  TOO_MANY_WEBHOOKS: { status: 409, meaning: 'An organisation can have 5 webhook addresses. Delete one first.' },
   TOO_MANY_API_KEYS: { status: 409, meaning: 'An organisation can have 10 active API keys. Revoke one first.' },
   VAULT_ACCOUNT_GONE: { status: 409, meaning: 'The vault’s account no longer exists on the network.' },
   WALLET_NOT_ACTIVE: { status: 409, meaning: 'The vault is read-only, or fails the safety rules now, so it takes no new payments. When a rule fails now, the message names it.' },

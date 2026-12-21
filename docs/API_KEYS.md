@@ -80,4 +80,4 @@ Every route, its request fields and every error code: [API.md](API.md), and the 
 
 ## Not built yet
 
-Keys are created through the API; the console's Team screen does not have a panel for them yet. Signed webhooks and the SDK are the next steps in the [roadmap](../ROADMAP.md).
+Keys are created through the API; the console's Team screen does not have a panel for them yet. To be told when a payment moves instead of asking, see [signed webhooks](WEBHOOKS.md). The SDK is the next step in the [roadmap](../ROADMAP.md).

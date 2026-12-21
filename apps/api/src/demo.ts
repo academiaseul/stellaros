@@ -18,6 +18,8 @@ import { buildApp } from './app.js';
 import { AuthService, ConsoleMailer } from './auth.js';
 import { KeyRegistrationService, parseDeclaredHardwareSwitch } from './key-registration.js';
 import { ApiKeyService } from './api-keys.js';
+import { WebhookService } from './webhooks.js';
+import { createWebhookTransport } from './webhook-transport.js';
 import { KernelService } from './service.js';
 import { VaultSetupService } from './vault-setup.js';
 
@@ -75,6 +77,18 @@ for (const [name, k] of Object.entries(team)) {
 }
 const wallet = await service.importVault({ orgId: org.orgId, actor: pid('Cy'), address: vault.publicKey(), purpose: 'operating' });
 
+// Signed webhooks, for trying a receiver on this machine: http://127.0.0.1 addresses are accepted
+// here and nowhere else, and the signing key below is a fixed demo value.
+const webhooks = new WebhookService(db, service, { signingKey: 'local-demo-webhook-signing-key-0000', transport: createWebhookTransport({ allowLocal: true }), allowLocal: true });
+let sending: Promise<void> | null = null; // one pass at a time, as in server.ts
+setInterval(() => {
+  sending ??= webhooks
+    .tick()
+    .then(() => undefined)
+    .catch((e) => console.error('webhooks:', (e as Error).message))
+    .finally(() => (sending = null));
+}, 2000).unref();
+
 const app = buildApp(service, {
   devAuth: false,
   auth,
@@ -89,6 +103,7 @@ const app = buildApp(service, {
   // Registration links, as in production; new-key alerts are printed to this log.
   keyRegistration: new KeyRegistrationService(db, service, mailer),
   apiKeys: new ApiKeyService(db, service),
+  webhooks,
 });
 
 /** Demo: make this browser's in-app key Ana's vault key (fake chain only). */

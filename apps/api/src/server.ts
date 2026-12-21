@@ -30,6 +30,10 @@
  *                          backup was only declared fail C5 (they show as read-only in the console and
  *                          take no new payments; payment rounds already open can still finish).
  *                          Remove it before design partners. Any other value stops the server at startup.
+ *   WEBHOOK_SIGNING_KEY    turns signed webhooks on: at least 32 random characters (Render can generate it).
+ *                          Each address's signing secret is derived from it and never stored, so changing
+ *                          it changes every secret. It signs notifications only: it is not a Stellar key
+ *                          and can sign no transaction. Unset: no webhook routes, nothing is sent.
  *   PORT                   set by the platform.
  */
 import { fileURLToPath } from 'node:url';
@@ -40,6 +44,8 @@ import { buildApp } from './app.js';
 import { AuthService, ConsoleMailer, ResendMailer, type Mailer } from './auth.js';
 import { KeyRegistrationService, parseDeclaredHardwareSwitch } from './key-registration.js';
 import { ApiKeyService } from './api-keys.js';
+import { WebhookService } from './webhooks.js';
+import { createWebhookTransport } from './webhook-transport.js';
 import { KernelService } from './service.js';
 import { VaultSetupService } from './vault-setup.js';
 
@@ -127,6 +133,9 @@ const auth = new AuthService(db, mailer!, { consoleOrigin: publicOrigin });
 // Reads the declared-hardware switch from `service`, as VaultSetupService does: one switch for all.
 const keyRegistration = new KeyRegistrationService(db, service, mailer!);
 const apiKeys = new ApiKeyService(db, service);
+const webhookKey = env('WEBHOOK_SIGNING_KEY');
+if (webhookKey && webhookKey.length < 32) fail('WEBHOOK_SIGNING_KEY must be at least 32 characters');
+const webhooks = webhookKey ? new WebhookService(db, service, { signingKey: webhookKey, transport: createWebhookTransport() }) : undefined;
 
 // First start on an empty database: create the pilot org and its owner.
 const orgCount = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM orgs')).rows[0]?.n ?? 0);
@@ -149,6 +158,7 @@ const app = buildApp(service, {
   vaultSetup: new VaultSetupService(db, chain, service),
   keyRegistration,
   apiKeys,
+  ...(webhooks ? { webhooks } : {}),
 });
 
 /**
@@ -163,9 +173,25 @@ const worker = setInterval(() => {
     await service.confirmPending().catch((e) => app.log.error(e));
   })().finally(() => (pass = null));
 }, 3000);
+/**
+ * Webhooks have their own pass, so a slow receiver never delays expiry or confirmation. Like the
+ * worker above, it sleeps with the service on a free plan: deliveries then wait until it wakes.
+ */
+let sending: Promise<void> | null = null;
+const sender = webhooks
+  ? setInterval(() => {
+      sending ??= webhooks
+        .tick()
+        .then(() => undefined)
+        .catch((e) => app.log.error(e))
+        .finally(() => (sending = null));
+    }, 3000)
+  : null;
 const shutdown = async () => {
   clearInterval(worker);
+  if (sender) clearInterval(sender);
   await pass;
+  await sending;
   await app.close();
   await auth.settled(); // sign-in emails still being sent (each gives up after 10 s)
   await keyRegistration.settled(); // new-key alert emails, likewise
@@ -176,4 +202,4 @@ process.on('SIGTERM', () => void shutdown());
 process.on('SIGINT', () => void shutdown());
 
 await app.listen({ host: '0.0.0.0', port: Number(env('PORT', '8788')) });
-console.log(`treasury API + console on ${publicOrigin} (network: ${network}, signer: ${signerOrigin}, declared hardware: ${allowDeclaredHardware ? 'ON' : 'off'})`);
+console.log(`treasury API + console on ${publicOrigin} (network: ${network}, signer: ${signerOrigin}, declared hardware: ${allowDeclaredHardware ? 'ON' : 'off'}, webhooks: ${webhooks ? 'on' : 'off'})`);

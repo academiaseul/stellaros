@@ -375,6 +375,120 @@ It stops working at once. Revoking a revoked key changes nothing.
 
 Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 BAD_ORIGIN`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `404 NOT_FOUND`.
 
+### Webhooks
+
+Addresses the server tells about payments, with a signature on every request. Managed from the console by an owner or admin. How to verify a request: [WEBHOOKS.md](WEBHOOKS.md).
+
+<a id="get-v1-orgs-orgId-webhooks"></a>
+
+#### `GET /v1/orgs/{orgId}/webhooks`
+
+List the organisation’s webhook addresses.
+
+Never a signing secret. Deleted addresses are included, with only the origin of their address.
+
+- **Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.
+- **Answers:** `200`. A list of addresses, newest first.
+
+| Answer field (each item) | Meaning |
+| --- | --- |
+| `id` | Id of the address. |
+| `url` | The address; for a deleted one, only its origin. |
+| `events` | The event types it receives, or `null` for every type. |
+| `createdBy` | The person who added it. |
+| `createdAt` | When it was added. |
+| `deletedAt` | When it was deleted, or `null`. |
+
+Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`.
+
+<a id="post-v1-orgs-orgId-webhooks"></a>
+
+#### `POST /v1/orgs/{orgId}/webhooks`
+
+Add a webhook address.
+
+The answer holds the signing secret once; the server does not store it. The address hears only what happens from now on. `events` lists the event types wanted, or is left out for all: `proposal.created`, `round.opened`, `signature.added`, `round.submitted`, `round.failed`, `round.rejected`, `round.cancelled`, `round.expired`, `round.stale`, `transaction.confirmed`, `transaction.failed`.
+
+- **Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners and admins.
+- **Answers:** `201`. The new address and its signing secret.
+
+| Body field | Required | Value |
+| --- | --- | --- |
+| `url` | yes | string, 10 to 2000 characters |
+| `events` | no | list of string, at most 40 characters (1 to 20 items) |
+
+| Answer field | Meaning |
+| --- | --- |
+| `id` | Id of the address. |
+| `url` | The address. |
+| `events` | The event types it receives, or `null`. |
+| `createdAt` | When it was added. |
+| `secret` | The signing secret, `whsec_…`. Shown this once. |
+
+Errors: `400 BAD_EVENTS`, `400 BAD_REQUEST`, `400 BAD_URL`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 BAD_ORIGIN`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `403 STEP_UP_REQUIRED`, `409 TOO_MANY_WEBHOOKS`.
+
+<a id="post-v1-orgs-orgId-webhooks-id-delete"></a>
+
+#### `POST /v1/orgs/{orgId}/webhooks/{id}/delete`
+
+Delete a webhook address.
+
+Nothing more is sent to it: deliveries still waiting are marked `cancelled`. Only the origin of the address is kept. Deleting a deleted address changes nothing.
+
+- **Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.
+- **Answers:** `200`. The address is deleted.
+
+| Answer field | Meaning |
+| --- | --- |
+| `id` | Id of the address. |
+| `deletedAt` | When it was deleted. |
+
+Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 BAD_ORIGIN`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `404 NOT_FOUND`.
+
+<a id="post-v1-orgs-orgId-webhooks-id-test"></a>
+
+#### `POST /v1/orgs/{orgId}/webhooks/{id}/test`
+
+Send a test event to a webhook address.
+
+Queues one `webhook.test` event, signed like any other. While one is still waiting, asking again answers that one.
+
+- **Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.
+- **Answers:** `202`. The test is queued.
+
+| Answer field | Meaning |
+| --- | --- |
+| `deliveryId` | Id of the delivery. |
+| `eventId` | Id of the test event. |
+
+Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 BAD_ORIGIN`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `404 NOT_FOUND`.
+
+<a id="get-v1-orgs-orgId-webhooks-id-deliveries"></a>
+
+#### `GET /v1/orgs/{orgId}/webhooks/{id}/deliveries`
+
+List the latest deliveries to a webhook address.
+
+The latest 50, newest first, for a live or a deleted address. A delivery is tried up to 8 times over about 21 hours. Finished deliveries are deleted 30 days after they finished.
+
+- **Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.
+- **Answers:** `200`. A list of deliveries.
+
+| Answer field (each item) | Meaning |
+| --- | --- |
+| `id` | Id of the delivery. |
+| `eventId` | Id of the event. |
+| `eventType` | Type of the event. |
+| `status` | `pending`, `delivered`, `failed` (given up on) or `cancelled` (the address was deleted). |
+| `attempts` | Attempts made so far. |
+| `lastStatus` | HTTP status of the last attempt, or `null`. |
+| `lastError` | A short code for why the last attempt failed, or `null`. |
+| `createdAt` | When the event was queued. |
+| `deliveredAt` | When it was delivered, or `null`. |
+| `nextAttemptAt` | When the next attempt is due, or `null`. |
+
+Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `404 NOT_FOUND`.
+
 ### Creating a vault
 
 The console plans a vault; the signing page funds, builds and submits its one setup transaction.
@@ -763,10 +877,12 @@ One code, one HTTP status. Any route can also answer `500 INTERNAL`, and `400 BA
 | 400 | `AMOUNT_NOT_POSITIVE` | The amount must be greater than zero. |
 | 400 | `AMOUNT_OVERFLOW` | The amount is larger than the network can hold. |
 | 400 | `AMOUNT_PRECISION` | The amount has more than 7 decimal places. |
+| 400 | `BAD_EVENTS` | A webhook’s `events` must be left out for every event, or list event types from the reference. |
 | 400 | `BAD_NAME` | An API key needs a name of 1 to 80 characters. |
 | 400 | `BAD_PROOF` | The signed proof of key ownership does not verify for this person and key. |
 | 400 | `BAD_REQUEST` | The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field. |
 | 400 | `BAD_SCOPES` | Scopes must be one or both of `propose` and `read`. |
+| 400 | `BAD_URL` | A webhook address must be a public `https://` host name: no IP address, no user name or password, no local or internal name. |
 | 400 | `BAD_WALLETS` | `walletIds` must list at least one vault of this organisation, or be left out. |
 | 400 | `DECLARED_HARDWARE_IN_APP` | A key generated on the signing page can never be declared a hardware key. |
 | 400 | `DECLARED_NOT_HARDWARE` | Only a hardware key can be declared hardware. |
@@ -805,7 +921,7 @@ One code, one HTTP status. Any route can also answer `500 INTERNAL`, and `400 BA
 | 403 | `STEP_UP_REQUIRED` | This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request. |
 | 403 | `TICKET_SCOPE` | A signing link only works on its own payment, and never where a console session is required. |
 | 404 | `ACCOUNT_NOT_FOUND` | The account does not exist on this network. |
-| 404 | `NOT_FOUND` | No such route, or no such person, vault, proposal, signing round or API key in this organisation. |
+| 404 | `NOT_FOUND` | No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation. |
 | 409 | `ACCOUNT_NOT_READY` | The new vault account is not on the ledger yet. Try again in a few seconds. |
 | 409 | `ALREADY_DONE` | This vault is already set up. |
 | 409 | `ALREADY_IMPORTED` | This account is already a vault of this organisation. |
@@ -823,6 +939,7 @@ One code, one HTTP status. Any route can also answer `500 INTERNAL`, and `400 BA
 | 409 | `SETUP_NOT_APPLIED` | The account on the network is not set up as planned yet. Try again in a minute. |
 | 409 | `SETUP_PENDING` | The network has not confirmed the setup transaction yet. Try again in a minute. |
 | 409 | `TOO_MANY_API_KEYS` | An organisation can have 10 active API keys. Revoke one first. |
+| 409 | `TOO_MANY_WEBHOOKS` | An organisation can have 5 webhook addresses. Delete one first. |
 | 409 | `VAULT_ACCOUNT_GONE` | The vault’s account no longer exists on the network. |
 | 409 | `WALLET_NOT_ACTIVE` | The vault is read-only, or fails the safety rules now, so it takes no new payments. When a rule fails now, the message names it. |
 | 413 | `PAYLOAD_TOO_LARGE` | The request body is larger than 256 KB. |
