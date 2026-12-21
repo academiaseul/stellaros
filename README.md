@@ -26,7 +26,7 @@ StellarOS is non-custodial treasury and payment infrastructure for teams that mo
 | `apps/demo-web`, `apps/site` | The in-browser demo and the Treasury Console website |
 | `apps/explain-web` | This page |
 
-Architecture, trust invariants and decision records: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Testnet experiments: [docs/spikes](docs/spikes). Security: [SECURITY.md](SECURITY.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Running the API: [apps/api/.env.example](apps/api/.env.example).
+Architecture, trust invariants and decision records: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Testnet experiments: [docs/spikes](docs/spikes). Security: [SECURITY.md](SECURITY.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Roadmap: [ROADMAP.md](ROADMAP.md). Running the API: [apps/api/.env.example](apps/api/.env.example).
 
 **Status: testnet only.** The server refuses mainnet until an independent security review is done and the fee-payer key is in a hardware-backed key service. Ledger signing and a second-person check of new keys are not built yet. Do not use it with real funds.
 
