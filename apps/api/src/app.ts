@@ -11,6 +11,7 @@ import { KernelService, ServiceError, type Role } from './service.js';
 import { AuthError, type AuthService } from './auth.js';
 import { REGISTRATION_STEP_UP_MS, SIGNER_ROLES, type KeyRegistrationService, type RegistrationMethod } from './key-registration.js';
 import type { PlanMember, VaultSetupService } from './vault-setup.js';
+import { API_KEY_PREFIX, API_KEY_STEP_UP_MS, type ApiKeyScope, type ApiKeyService, type ApiKeyUse } from './api-keys.js';
 
 export interface AppOptions {
   devAuth: boolean;
@@ -31,6 +32,8 @@ export interface AppOptions {
   vaultSetup?: VaultSetupService;
   /** Production signing-key registration with one-time links (ADR 023). Needs `auth`. */
   keyRegistration?: KeyRegistrationService;
+  /** API keys for systems (developer API). Needs `auth`. */
+  apiKeys?: ApiKeyService;
 }
 
 const SESSION_COOKIE = 'sos_session';
@@ -89,7 +92,28 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
   /** The signing ticket the request authenticates with, if any (the dev header takes precedence). */
   const ticketOf = (req: FastifyRequest): string | undefined => {
     const authz = req.headers.authorization;
-    return opts.auth && !devPerson(req) && typeof authz === 'string' && authz.startsWith('Bearer ') ? authz.slice(7).trim() : undefined;
+    const token = opts.auth && !devPerson(req) && typeof authz === 'string' && authz.startsWith('Bearer ') ? authz.slice(7).trim() : undefined;
+    return token?.startsWith(API_KEY_PREFIX) ? undefined : token; // an API key is never a signing ticket
+  };
+  /** The API key the request carries, if any. */
+  const apiKeyOf = (req: FastifyRequest): string | undefined => {
+    const authz = req.headers.authorization;
+    const token = typeof authz === 'string' && authz.startsWith('Bearer ') ? authz.slice(7).trim() : undefined;
+    return token?.startsWith(API_KEY_PREFIX) ? token : undefined;
+  };
+  /**
+   * API keys: a route accepts one only by calling this with the scope it needs. It answers the key's
+   * use (who it acts for, its vault limits), or null when the request carries no key. Every other
+   * route goes through actor() or roundWrite(), which refuse a key (invariant 3: a key never signs).
+   */
+  const withApiKey = async (req: FastifyRequest, orgId: string, scope: ApiKeyScope): Promise<ApiKeyUse | null> => {
+    const key = apiKeyOf(req);
+    if (key === undefined) return null;
+    if (!opts.apiKeys) throw new ServiceError('UNAUTHENTICATED', 401, 'API keys are not enabled on this server');
+    return opts.apiKeys.use(key, orgId, scope);
+  };
+  const noApiKey = (req: FastifyRequest) => {
+    if (apiKeyOf(req) !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'API keys cannot do this');
   };
   /**
    * Who is calling? In order: development header (dev only) → signing ticket (only for its own
@@ -97,6 +121,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
    * console origin, so another site cannot ride the cookie (CSRF).
    */
   const actor = async (req: FastifyRequest, scope: { roundId?: string; stepUpWithinMs?: number } = {}): Promise<string> => {
+    noApiKey(req);
     const dev = devPerson(req);
     if (dev) return dev;
     const ticket = ticketOf(req);
@@ -117,6 +142,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
    * per ticket (AuthService.writeWithTicket). Otherwise the caller is identified as for any route.
    */
   const roundWrite = async <T>(req: FastifyRequest, roundId: string, write: (personId: string) => Promise<T>): Promise<T> => {
+    noApiKey(req);
     const ticket = ticketOf(req);
     if (opts.auth && ticket !== undefined) return opts.auth.writeWithTicket(ticket, roundId, write);
     return write(await actor(req, { roundId }));
@@ -256,7 +282,11 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
   // keyAlertsEmailed: whether this server emails new-key alerts, so the console's Team page does not
   // promise an email that the log mailer (ALLOW_LOG_MAILER=1) never sends.
   app.get('/v1/me', async (req) => ({ ...(await service.me(await actor(req))), keyAlertsEmailed: opts.keyRegistration?.alertsEmailed ?? false }));
-  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/wallets', async (req) => service.listWallets(req.params.orgId, await actor(req)));
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/wallets', async (req) => {
+    const key = await withApiKey(req, req.params.orgId, 'read');
+    const wallets = await service.listWallets(req.params.orgId, key ? key.personId : await actor(req));
+    return key?.walletIds ? wallets.filter((w) => key.walletIds!.includes(w.walletId)) : wallets;
+  });
   app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/members', async (req) => service.listMembers(req.params.orgId, await actor(req)));
 
   // ------------------------------------------------------------------------------------------
@@ -316,7 +346,11 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       return reply.status(201).send(await service.inviteMember({ orgId: req.params.orgId, actor: await actor(req, stepUp), ...req.body }));
     },
   );
-  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/proposals', async (req) => service.listProposals(req.params.orgId, await actor(req)));
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/proposals', async (req) => {
+    const key = await withApiKey(req, req.params.orgId, 'read');
+    const proposals = await service.listProposals(req.params.orgId, key ? key.personId : await actor(req));
+    return key?.walletIds ? proposals.filter((p) => key.walletIds!.includes(p.walletId)) : proposals;
+  });
 
   if (opts.devAuth) {
     app.post<{ Body: { name: string; members: { displayName: string; role: Role; email?: string }[] } }>(
@@ -411,9 +445,12 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       const idem = req.headers['idempotency-key'];
       if (typeof idem !== 'string' || idem.length < 8 || idem.length > 128) throw new ServiceError('IDEMPOTENCY_KEY_REQUIRED', 400, 'send an Idempotency-Key header (8–128 chars)');
       const { asset, ...rest } = req.body;
+      const key = await withApiKey(req, req.params.orgId, 'propose');
+      if (key) opts.apiKeys!.requireWallet(key, rest.walletId);
       const result = await service.proposePayment({
         orgId: req.params.orgId,
-        actor: await actor(req),
+        actor: key ? key.personId : await actor(req),
+        ...(key ? { apiKey: { id: key.keyId, prefix: key.prefix } } : {}),
         idempotencyKey: idem,
         origin: 'api',
         asset: asset.code === 'XLM' && !asset.issuer ? { code: 'XLM' } : { code: asset.code, issuer: asset.issuer ?? '' },
@@ -423,7 +460,11 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     },
   );
 
-  app.get<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/proposals/:id', async (req) => service.getProposal(req.params.orgId, await actor(req), req.params.id));
+  app.get<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/proposals/:id', async (req) => {
+    const key = await withApiKey(req, req.params.orgId, 'read');
+    if (key) await opts.apiKeys!.requireProposal(key, req.params.id);
+    return service.getProposal(req.params.orgId, key ? key.personId : await actor(req), req.params.id);
+  });
 
   app.get<{ Params: { id: string } }>('/v1/rounds/:id', async (req) => service.getRound(await actor(req, { roundId: req.params.id }), req.params.id));
 
@@ -460,7 +501,55 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     });
   }
 
-  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/audit', async (req) => service.auditTrail(req.params.orgId, await actor(req)));
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/audit', async (req) => {
+    const key = await withApiKey(req, req.params.orgId, 'read');
+    // The audit log covers the whole organisation: a key limited to some vaults cannot read it.
+    if (key?.walletIds) throw new ServiceError('API_KEY_SCOPE', 403, 'an API key limited to some vaults cannot read the audit log');
+    return service.auditTrail(req.params.orgId, key ? key.personId : await actor(req));
+  });
+
+  // ------------------------------------------------------------------------------------------
+  // API keys for systems. Managed from the console only: a session cookie from the console origin,
+  // never a Bearer token of any kind, so a key can never create, list or revoke keys.
+  if (opts.auth && opts.apiKeys) {
+    const auth = opts.auth;
+    const keys = opts.apiKeys;
+    const consoleSession = async (req: FastifyRequest, stepUpWithinMs?: number): Promise<string> => {
+      if (req.headers.authorization !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'API keys are managed from a console session only');
+      const dev = devPerson(req);
+      if (dev) return dev;
+      const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+      if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
+      if (req.method !== 'GET' && (!opts.consoleOrigin || req.headers.origin !== opts.consoleOrigin)) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+      return auth.resolveSession(cookie, stepUpWithinMs === undefined ? {} : { stepUpWithinMs });
+    };
+    app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/api-keys', { schema: { params: { type: 'object', properties: { orgId: uuid } } } }, async (req) => keys.list(req.params.orgId, await consoleSession(req)));
+    app.post<{ Params: { orgId: string }; Body: { name: string; scopes: ApiKeyScope[]; walletIds?: string[] } }>(
+      '/v1/orgs/:orgId/api-keys',
+      {
+        schema: {
+          params: { type: 'object', properties: { orgId: uuid } },
+          body: {
+            type: 'object',
+            required: ['name', 'scopes'],
+            additionalProperties: false,
+            properties: {
+              name: { type: 'string', minLength: 1, maxLength: 80 },
+              scopes: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', enum: ['propose', 'read'] } },
+              walletIds: { type: 'array', minItems: 1, maxItems: 50, items: uuid },
+            },
+          },
+        },
+      },
+      // A sign-in less than 15 minutes old (STEP_UP_REQUIRED otherwise), as for a registration link.
+      async (req, reply) => reply.status(201).send(await keys.create({ orgId: req.params.orgId, actor: await consoleSession(req, API_KEY_STEP_UP_MS), ...req.body })),
+    );
+    app.post<{ Params: { orgId: string; id: string } }>(
+      '/v1/orgs/:orgId/api-keys/:id/revoke',
+      { schema: { params: { type: 'object', properties: { orgId: uuid, id: uuid } } } },
+      async (req) => keys.revoke(req.params.orgId, await consoleSession(req), req.params.id),
+    );
+  }
 
   return app;
 }

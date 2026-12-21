@@ -444,6 +444,8 @@ export class KernelService {
     amount: string;
     memo?: string;
     origin?: 'ui' | 'api' | 'csv' | 'ai';
+    /** Set when a system proposed with an API key: the audit record names the key, and the person it acts for. */
+    apiKey?: { id: string; prefix: string };
   }) {
     await this.requireRole(input.orgId, input.actor, ['owner', 'admin', 'preparer', 'approver']);
     const existing = await this.db.query<{ id: string }>('SELECT id FROM proposals WHERE org_id = $1 AND idempotency_key = $2', [input.orgId, input.idempotencyKey]);
@@ -522,8 +524,8 @@ export class KernelService {
       const required = explanation.thresholds.find((r) => r.account === wallet.address)?.required ?? 'medium';
 
       await t.query(
-        `INSERT INTO proposals (id, org_id, wallet_id, intent_type, origin, created_by, idempotency_key, state) VALUES ($1, $2, $3, 'Payment', $4, $5, $6, $7)`,
-        [proposalId, input.orgId, input.walletId, input.origin ?? 'api', input.actor, input.idempotencyKey, s],
+        `INSERT INTO proposals (id, org_id, wallet_id, intent_type, origin, created_by, idempotency_key, state, api_key_id) VALUES ($1, $2, $3, 'Payment', $4, $5, $6, $7, $8)`,
+        [proposalId, input.orgId, input.walletId, input.origin ?? 'api', input.actor, input.idempotencyKey, s, input.apiKey?.id ?? null],
       );
       await t.query('INSERT INTO proposal_revisions (proposal_id, rev, intent, explanation, explanation_hash, explain_context) VALUES ($1, 1, $2, $3, $4, $5)', [
         proposalId,
@@ -532,7 +534,12 @@ export class KernelService {
         exHash,
         JSON.stringify(explainContext),
       ]);
-      await this.audit(t, input.orgId, 'proposal.created', `proposal:${proposalId}`, `person:${input.actor}`, { intent, explanationHash: exHash, state: s });
+      await this.audit(t, input.orgId, 'proposal.created', `proposal:${proposalId}`, input.apiKey ? `apikey:${input.apiKey.prefix}` : `person:${input.actor}`, {
+        intent,
+        explanationHash: exHash,
+        state: s,
+        ...(input.apiKey ? { onBehalfOf: `person:${input.actor}` } : {}),
+      });
       if (s === 'BLOCKED') return { proposalId, state: s, explanation, explanationHash: exHash, roundId: null };
 
       const roundId = randomUUID();
