@@ -139,7 +139,15 @@ mkdirSync(`${OUT}/fonts`, { recursive: true });
 for (const m of fontsCss.matchAll(/fonts\/((sora|ibm-plex-sans|ibm-plex-mono)-latin-\d+-normal\.woff2)/g)) {
   copyFileSync(`${dirname(require.resolve(`@fontsource/${m[2]}/package.json`))}/files/${m[1]}`, `${OUT}/fonts/${m[1]}`);
 }
-html = html.replace('</head>', `<style>\n${fontsCss}</style>\n</head>`);
+// The site's headline serif (Newsreader, OFL), for the title, as on stellaros.org.
+const serifCss = (['normal', 'italic'] as const)
+  .map((style) => {
+    const file = `newsreader-latin-400-${style}.woff2`;
+    copyFileSync(`${dirname(require.resolve('@fontsource/newsreader/package.json'))}/files/${file}`, `${OUT}/fonts/${file}`);
+    return `@font-face { font-family: 'Newsreader'; font-style: ${style}; font-weight: 400; font-display: swap; src: url('fonts/${file}') format('woff2'); }`;
+  })
+  .join('\n');
+html = html.replace('</head>', `<style>\n${fontsCss}${serifCss}\n</style>\n</head>`);
 writeFileSync(`${OUT}/index.html`, html);
 
 const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ${[...new Set([...PRICE_SERVERS, ...TX_SERVERS.mainnet, ...TX_SERVERS.testnet].map((u) => new URL(u).origin))].join(' ')}; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
