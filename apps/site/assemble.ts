@@ -55,7 +55,7 @@ writeFileSync(
   explainPage
     .replace('src="/app.js"', 'src="app.js"')
     .replace('</head>', '<link rel="icon" href="../favicon.png" type="image/png">\n</head>')
-    .replace('<main>', '<main>\n  <p class="hint"><a href="../">&larr; Treasury Console</a></p>'),
+    .replace('<main>', '<main>\n  <p class="hint"><a href="../">&larr; StellarOS</a></p>'),
 );
 const shipped = readdirSync(SITE, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(SITE, f)).isFile()).sort();
 

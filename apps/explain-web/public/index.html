@@ -23,7 +23,8 @@
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
   h1, h2 { font-family: var(--display); }
-  h1 { font-size: 26px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h1 { font-family: 'Newsreader', 'Iowan Old Style', Georgia, serif; font-size: 34px; font-weight: 400; line-height: 1.1; margin: 0 0 6px; letter-spacing: -0.015em; }
+  h1 em { font-style: italic; padding-right: 0.08em; background: linear-gradient(92deg, var(--ink) 8%, var(--accent) 80%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .lede { color: var(--muted); margin: 0 0 24px; }
   .project { margin: -8px 0 24px; }
   .project p { margin: 0 0 10px; }
@@ -76,7 +77,6 @@
   pre { font: 12px/1.45 var(--mono); overflow: auto; background: var(--bg); padding: 10px; border-radius: 6px; max-height: 420px; }
   .error { color: var(--danger); font-weight: 600; }
   footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
-  h1 .sub { font-weight: 400; color: var(--muted); }
   .usd-note { margin: 8px 0 0; }
   .acct { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
   .acct h3 { font: 600 13px/1.4 var(--mono); margin: 0 0 6px; overflow-wrap: anywhere; }
@@ -86,7 +86,7 @@
 </head>
 <body>
 <main>
-  <h1>StellarOS <span class="sub">Transaction Explainer</span></h1>
+  <h1>StellarOS <em>Transaction Explainer</em></h1>
   <p class="lede">Paste a Stellar transaction (XDR), a <code>web+stellar:tx</code> link, a transaction hash or an account ID. See exactly what it does, who must sign, and what could go wrong, before anyone signs.</p>
   <nav class="project" aria-label="The StellarOS project">
     <p>The Explainer is one part of <strong>StellarOS</strong>, open-source treasury and payment infrastructure for teams on Stellar: approvers sign on their own devices, the network enforces the vault's rules, and every step is in a hash-chained audit log. Testnet only.</p>
