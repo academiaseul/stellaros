@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="api-origin" content="{{API_ORIGIN}}">
+<title>Sign a Payment</title>
+<style>
+  :root { --bg:#f6f6f3; --panel:#fff; --ink:#1b1d22; --muted:#5c6370; --line:#e2e2dd; --accent:#2f5bd3; --accent-ink:#fff;
+    --danger:#b42318; --danger-bg:#fdecea; --caution:#8a5a00; --caution-bg:#fff4dc; --ok:#1f7a3f; --ok-bg:#e8f5ec; --info-bg:#eaf0fd;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121317; --panel:#1b1d23; --ink:#e8e9ec; --muted:#9aa1ad; --line:#2c2f37; --accent:#7d9cf0; --accent-ink:#121317;
+    --danger:#ff8a7a; --danger-bg:#3a1d1a; --caution:#f1c26b; --caution-bg:#352a12; --ok:#7ccf98; --ok-bg:#16301f; --info-bg:#1c2540; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 13px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; overflow-wrap: anywhere; }
+  .banner { padding: 12px 14px; border-radius: 8px; font-weight: 700; margin-bottom: 14px; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); }
+  .banner.stop { background: var(--danger-bg); color: var(--danger); }
+  .banner.info { background: var(--info-bg); }
+  .warn { border-left: 4px solid; padding: 8px 12px; margin: 8px 0; border-radius: 4px; }
+  .warn.danger { border-color: var(--danger); background: var(--danger-bg); }
+  .warn.caution { border-color: var(--caution); background: var(--caution-bg); }
+  .warn.info { border-color: var(--accent); background: var(--info-bg); }
+  ol { padding-left: 20px; margin: 0; } li { margin: 8px 0; }
+  dl { display: grid; grid-template-columns: minmax(0,max-content) minmax(0,1fr); gap: 4px 14px; margin: 0; }
+  dt { color: var(--muted); } dd { margin: 0; font-family: var(--mono); font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 600px) { dl { grid-template-columns: minmax(0,1fr); } dd { margin-bottom: 6px; } }
+  button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  textarea, input[type=text] { width: 100%; font: 13px/1.4 var(--mono); padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  label.check { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .mono { font-family: var(--mono); font-size: 13px; }
+  p.key-code { font-size: 28px; font-weight: 700; letter-spacing: .04em; margin: 4px 0 12px; }
+  h2.spaced { margin-top: 18px; }
+  .red { color: var(--danger); }
+  .muted { color: var(--muted); font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+<script src="/app.js" integrity="{{SRI}}" crossorigin="anonymous" defer></script>
+</head>
+<body>
+<main>
+  <h1>Sign a payment</h1>
+  <p class="sub">Separate signing page. It re-decodes the transaction on your device before you sign.</p>
+  <div id="status"></div>
+  <section id="setup" class="panel" hidden></section>
+  <section id="review" hidden></section>
+  <section id="sign" class="panel" hidden></section>
+  <p class="muted">Independent software; not affiliated with, sponsored or endorsed by the Stellar Development Foundation.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Security contact (RFC 9116). Testnet preview: no real funds are held or moved.
+# How to report, and what to include: see Policy below.
+Contact: {{CONTACT}}
+Expires: {{EXPIRES}}
+Preferred-Languages: en, es
+Canonical: {{CANONICAL}}
+Policy: {{POLICY}}

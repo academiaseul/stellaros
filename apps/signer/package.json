@@ -1,0 +1,26 @@
+{
+  "name": "@stellaros/signer",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Signing origin (architecture §8): re-decodes every transaction in the browser and signs only on the approver's device.",
+  "scripts": {
+    "build": "tsx build.ts",
+    "start": "tsx build.ts && tsx serve.ts",
+    "check:dist": "tsx check-dist.ts",
+    "e2e:register": "tsx e2e/register.e2e.ts"
+  },
+  "dependencies": {
+    "@stellar/freighter-api": "6.0.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellaros/explainer": "0.1.0",
+    "@stellaros/kernel": "0.0.0",
+    "buffer": "6.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.2",
+    "tsx": "4.23.15"
+  }
+}

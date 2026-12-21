@@ -1,0 +1,35 @@
+{
+  "name": "@stellaros/demo-web",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Public demo (ADR 021): the whole flow simulated in the visitor's browser with PGlite and a fake chain. No server, no real keys or money.",
+  "scripts": {
+    "build": "tsx build.ts",
+    "start": "tsx build.ts && tsx serve.ts",
+    "e2e": "tsx build.ts && tsx e2e.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@noble/hashes": "2.4.0",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellaros/audit": "0.1.0",
+    "@stellaros/chain-stellar": "0.0.0",
+    "@stellaros/db": "0.0.0",
+    "@stellaros/explainer": "0.1.0",
+    "@stellaros/kernel": "0.0.0",
+    "@stellaros/money": "0.0.0",
+    "@stellaros/policy": "0.0.0",
+    "buffer": "6.0.3",
+    "preact": "11.2.0"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource/sora": "5.3.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.2",
+    "tsx": "4.23.15"
+  }
+}

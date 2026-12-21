@@ -1,0 +1,16 @@
+{
+  "name": "@stellaros/audit",
+  "version": "0.1.0",
+  "description": "Hash-chained, append-only audit log writer and an independent verifier. The verifier is open source so customers can check exports themselves.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@stellaros/explainer": "0.1.0"
+  },
+  "devDependencies": {
+    "@stellaros/db": "0.0.0"
+  }
+}
