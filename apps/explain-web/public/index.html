@@ -6,41 +6,44 @@
 <title>StellarOS · Transaction Explainer</title>
 <meta name="description" content="Paste a Stellar transaction and see exactly what it does before anyone signs it. Part of StellarOS, open-source treasury infrastructure on Stellar.">
 <style>
+  /* Treasury Console's look (apps/demo-web/public/theme.css): dark, ink ground, one ice-blue accent. */
   :root {
-    --bg: #f7f7f5; --panel: #ffffff; --ink: #1b1d22; --muted: #5c6370; --line: #e2e2dd;
-    --accent: #2f5bd3; --accent-ink: #fff; --danger: #b42318; --danger-bg: #fdecea; --caution: #8a5a00; --caution-bg: #fff4dc;
-    --info: #2f5bd3; --info-bg: #eaf0fd; --ok: #1f7a3f; --ok-bg: #e8f5ec; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #121317; --panel: #1b1d23; --ink: #e8e9ec; --muted: #9aa1ad; --line: #2c2f37;
-      --accent: #7d9cf0; --accent-ink: #121317; --danger: #ff8a7a; --danger-bg: #3a1d1a; --caution: #f1c26b; --caution-bg: #352a12;
-      --info: #9db4f5; --info-bg: #1c2540; --ok: #7ccf98; --ok-bg: #16301f;
-    }
+    --bg: #05070b; --panel: #0d1219; --raise: #131a24; --line: #1f2733; --ink: #e9edf3; --muted: #8a95a7;
+    --accent: #8fd6ff; --accent-ink: #03111b; --danger: #ff8a7a; --danger-bg: rgba(255, 138, 122, 0.10);
+    --caution: #f1c46c; --caution-bg: rgba(241, 196, 108, 0.10); --info: #8fd6ff; --info-bg: rgba(143, 214, 255, 0.08);
+    --ok: #72d6a3; --ok-bg: rgba(114, 214, 163, 0.10);
+    --display: 'Sora', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+    --body: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--body); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
-  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h1, h2 { font-family: var(--display); }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
   .lede { color: var(--muted); margin: 0 0 24px; }
   .project { margin: -8px 0 24px; }
   .project p { margin: 0 0 10px; }
   .links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .links a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--ink); text-decoration: none; }
+  .links a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; color: var(--ink); text-decoration: none; }
   .links a:hover, .links a:focus-visible { border-color: var(--accent); }
   .links strong { display: block; color: var(--accent); }
   .links span { color: var(--muted); font-size: 13px; }
   @media (max-width: 640px) { .links { grid-template-columns: 1fr; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; margin-bottom: 16px; }
   label { font-weight: 600; display: block; margin-bottom: 6px; }
-  textarea { width: 100%; min-height: 120px; font: 13px/1.4 var(--mono); padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+  textarea { width: 100%; min-height: 120px; font: 13px/1.4 var(--mono); padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); resize: vertical; }
   .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-  select, button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  select, button { font: 500 14px/1.2 var(--body); cursor: pointer; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  select:hover, button:hover:not(:disabled) { border-color: var(--accent); }
   button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; cursor: pointer; }
   button.primary:disabled { opacity: .6; cursor: progress; }
   .hint { color: var(--muted); font-size: 13px; }
-  a { color: var(--accent); }
-  .verdict { font-weight: 700; font-size: 16px; padding: 12px 14px; border-radius: 8px; margin-bottom: 12px; }
+  a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .verdict { font-weight: 700; font-size: 16px; padding: 12px 14px; border-radius: 6px; margin-bottom: 12px; }
   .verdict.block { background: var(--danger-bg); color: var(--danger); }
   .verdict.review { background: var(--caution-bg); color: var(--caution); }
   .verdict.clear { background: var(--ok-bg); color: var(--ok); }
@@ -49,10 +52,10 @@
   .warn.caution { border-color: var(--caution); background: var(--caution-bg); }
   .warn.info { border-color: var(--info); background: var(--info-bg); }
   .warn code { font-size: 12px; opacity: .8; }
-  h2 { font-size: 16px; margin: 0 0 10px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.01em; }
   ol.ops { padding-left: 22px; margin: 0; }
   ol.ops li { margin: 10px 0; overflow-wrap: anywhere; }
-  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-right: 6px; border: 1px solid var(--line); color: var(--muted); }
+  .badge { display: inline-block; font: 500 11px/1.6 var(--mono); letter-spacing: 0.04em; padding: 0 7px; border-radius: 3px; margin-right: 6px; border: 1px solid var(--line); color: var(--muted); }
   .badge.high { color: var(--danger); border-color: var(--danger); }
   .badge.partial { color: var(--caution); border-color: var(--caution); }
   dl.kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 16px; margin: 0; }
@@ -63,14 +66,14 @@
     dl.kv dd { margin-bottom: 8px; }
     .warn, .panel, textarea { overflow-wrap: anywhere; }
   }
-  dl.terms { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  dl.terms { margin: 8px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
   ul.auth { list-style: none; margin: 0; padding: 0; }
   ul.auth li { margin: 0 0 4px; }
   ul.auth li.d1 { padding-left: 1.2em; }
   ul.auth li.d2 { padding-left: 2.4em; }
   ul.auth li.d3 { padding-left: 3.6em; }
   details summary { cursor: pointer; color: var(--muted); }
-  pre { font: 12px/1.45 var(--mono); overflow: auto; background: var(--bg); padding: 10px; border-radius: 8px; max-height: 420px; }
+  pre { font: 12px/1.45 var(--mono); overflow: auto; background: var(--bg); padding: 10px; border-radius: 6px; max-height: 420px; }
   .error { color: var(--danger); font-weight: 600; }
   footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
   h1 .sub { font-weight: 400; color: var(--muted); }

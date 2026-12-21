@@ -4,7 +4,9 @@
  */
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import {
   Account,
   Address,
@@ -130,9 +132,17 @@ html = html
     `<p class="hint" style="margin:10px 0 0">No transaction handy? Try an example: <a href="#" id="example" data-xdr="${example}">a USDC payment</a> or <a href="#" id="example-escrow" data-xdr="${escrowExample}">a deposit into a Trustless Work escrow</a> (example accounts on testnet), or <a href="#" id="example-mainnet" data-network="mainnet" data-xdr="${mainnetExample}">Circle USDC and XLM on mainnet</a>, to try the US dollar values (example accounts, never submitted).</p>\n    <p id="error" class="error" role="alert" hidden></p>`,
   );
 if (!html.includes(sri) || !html.includes('id="example"') || !html.includes('id="example-escrow"') || !html.includes('id="example-mainnet"') || !html.includes('id="usd-panel"') || !html.includes('id="ledger-panel"') || !html.includes('unless you paste a transaction hash') || !html.includes('follow the “recorded on testnet a few seconds ago” link') || !html.includes('id="recent">Explain a transaction recorded on testnet a few seconds ago</a>') || !html.includes('id="accounts-panel"') || !html.includes('id="account-result"')) throw new Error('index.html template changed; update build-static.ts');
+// Treasury Console's fonts, self-hosted (OFL, from @fontsource) so the page needs no outside font server.
+const fontsCss = readFileSync('../demo-web/public/fonts.css', 'utf8');
+const require = createRequire(import.meta.url);
+mkdirSync(`${OUT}/fonts`, { recursive: true });
+for (const m of fontsCss.matchAll(/fonts\/((sora|ibm-plex-sans|ibm-plex-mono)-latin-\d+-normal\.woff2)/g)) {
+  copyFileSync(`${dirname(require.resolve(`@fontsource/${m[2]}/package.json`))}/files/${m[1]}`, `${OUT}/fonts/${m[1]}`);
+}
+html = html.replace('</head>', `<style>\n${fontsCss.replace(/url\('fonts\//g, "url('/fonts/")}</style>\n</head>`);
 writeFileSync(`${OUT}/index.html`, html);
 
-const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ${[...new Set([...PRICE_SERVERS, ...TX_SERVERS.mainnet, ...TX_SERVERS.testnet].map((u) => new URL(u).origin))].join(' ')}; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ${[...new Set([...PRICE_SERVERS, ...TX_SERVERS.mainnet, ...TX_SERVERS.testnet].map((u) => new URL(u).origin))].join(' ')}; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 writeFileSync(
   `${OUT}/vercel.json`,
   JSON.stringify(
