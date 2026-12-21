@@ -131,6 +131,14 @@ With account checks (above) the website now supplies the first two, and the issu
 
 The output is regression-tested against a **golden corpus** of 22 transactions in `packages/explainer/corpus/`. Any change in an explanation fails the tests until it is reviewed.
 
+## Where it fits: Treasury Console
+
+The Explainer is the reading step of a larger product by the same team: **Treasury Console**, a non-custodial approval flow for teams moving stablecoins on Stellar. A team proposes a payment, the Explainer says what the transaction does, approvers sign on their own devices, and the network enforces the vault's signing thresholds. Every step lands in a hash-chained audit log.
+
+Try it: **[treasury-console-demo.vercel.app/demo/](https://treasury-console-demo.vercel.app/demo/)**. The whole flow runs in your browser on a simulated network; nothing is sent to a server and no real funds are involved.
+
+Treasury Console existed before both hackathons and is not part of either entry: its source is not in this repository and is not open source. Only the Explainer, the money package and the vault rules (`packages/policy`, which existed before 14 December) are here.
+
 ## Run it locally
 
 Node 22:
