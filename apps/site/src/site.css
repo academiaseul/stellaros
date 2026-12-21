@@ -70,7 +70,10 @@ img, svg { display: block; max-width: 100%; }
 code, kbd, samp, pre { font-family: var(--mono); }
 a { color: inherit; text-decoration: none; }
 p { margin: 0; }
-h1, h2, h3, h4 { margin: 0; font-family: var(--display); font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
+/* Headings share the hero's style: the Newsreader serif, with one emphasised phrase in italic, white to blue. */
+h1, h2, h3, h4 { margin: 0; font-family: var(--serif); font-weight: 400; letter-spacing: -0.015em; text-wrap: balance; }
+h1 em, h2 em { font-style: italic; padding-right: 0.08em; background: linear-gradient(92deg, var(--fg) 8%, var(--signal) 80%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media print { h1 em, h2 em { background: none; color: var(--fg); } }
 p, li { text-wrap: pretty; }
 #get-in-touch:focus { outline: none; }
 ::selection { background: var(--signal); color: var(--signal-ink); }
@@ -332,7 +335,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 /* ---------- sections ---------- */
 section.block { padding-block: var(--section); }
 .head { display: grid; gap: var(--s-4); max-width: 46rem; margin-bottom: clamp(48px, 6vw, 80px); }
-.head h2 { font-size: var(--t-2xl); line-height: 1.12; }
+.head h2 { font-size: calc(var(--t-2xl) * 1.12); line-height: 1.08; }
 .head p { color: var(--fg-2); font-size: var(--t-lg); }
 .head.flush { margin-bottom: 0; }
 .cta-row.center { justify-content: center; }
@@ -506,7 +509,7 @@ section.block { padding-block: var(--section); }
    gathered at the apex by .final's own background */
 .final::after { --r: clamp(500px, 75vw, 1200px); --glow: 140px; }
 .final .wrap { position: relative; display: grid; gap: var(--s-5); justify-items: center; max-width: 920px; }
-.final h2 { font-size: clamp(2.25rem, 1.4rem + 3vw, 3.75rem); line-height: 1.05; letter-spacing: -0.035em; max-width: 14em; }
+.final h2 { font-size: clamp(2.25rem, 1.4rem + 3vw, 3.75rem); line-height: 1.05; letter-spacing: -0.02em; max-width: 14em; }
 .final p { color: var(--fg-2); font-size: var(--t-lg); max-width: 32em; text-wrap: balance; }
 .final .placeholder-note { font-size: 12px; color: var(--fg-3); max-width: 44em; }
 .placeholder-note, .head .placeholder-note { font: 400 12px/1.6 var(--mono); color: var(--fg-3); max-width: 44em; }
