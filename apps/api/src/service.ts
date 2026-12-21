@@ -261,7 +261,7 @@ export class KernelService {
    * Proposals of an org, newest first. `needsMe` is true when the round is open, the actor holds a
    * registered key that is a signer on the vault, and has not signed yet.
    */
-  async listProposals(orgId: string, actor: string, limit = 50) {
+  async listProposals(orgId: string, actor: string, walletIds?: string[], limit = 50) {
     await this.requireRole(orgId, actor, ['owner', 'admin', 'approver', 'preparer', 'viewer']);
     const myKeys = new Set((await this.db.query<{ public_key: string }>('SELECT public_key FROM signing_keys WHERE person_id = $1', [actor])).rows.map((r) => r.public_key));
     const rows = await this.db.query<{
@@ -275,10 +275,10 @@ export class KernelService {
          JOIN wallets w ON w.id = p.wallet_id
          JOIN proposal_revisions rv ON rv.proposal_id = p.id AND rv.rev = p.current_rev
          LEFT JOIN LATERAL (SELECT id, state FROM signing_rounds WHERE proposal_id = p.id ORDER BY created_at DESC LIMIT 1) r ON true
-        WHERE p.org_id = $1
+        WHERE p.org_id = $1 AND ($3::uuid[] IS NULL OR p.wallet_id = ANY($3::uuid[]))
         ORDER BY p.created_at DESC
         LIMIT $2`,
-      [orgId, limit],
+      [orgId, limit, walletIds ?? null],
     );
     return rows.rows.map((p) => {
       const signerKeys = new Set(p.observed.signers.map((s) => s.key));
@@ -444,10 +444,37 @@ export class KernelService {
     amount: string;
     memo?: string;
     origin?: 'ui' | 'api' | 'csv' | 'ai';
+    /** Set when a system proposed with an API key: the audit record names the key, and the person it acts for. */
+    apiKey?: { id: string; prefix: string };
   }) {
     await this.requireRole(input.orgId, input.actor, ['owner', 'admin', 'preparer', 'approver']);
-    const existing = await this.db.query<{ id: string }>('SELECT id FROM proposals WHERE org_id = $1 AND idempotency_key = $2', [input.orgId, input.idempotencyKey]);
-    if (existing.rows[0]) return this.getProposal(input.orgId, input.actor, existing.rows[0].id);
+    const existing = (
+      await this.db.query<{ id: string; wallet_id: string; api_key_id: string | null; created_by: string; intent: { destination?: string; amount?: string; memo?: string | null; asset?: { code?: string; issuer?: string } } }>(
+        `SELECT p.id, p.wallet_id, p.api_key_id, p.created_by, rv.intent
+           FROM proposals p JOIN proposal_revisions rv ON rv.proposal_id = p.id AND rv.rev = 1
+          WHERE p.org_id = $1 AND p.idempotency_key = $2`,
+        [input.orgId, input.idempotencyKey],
+      )
+    ).rows[0];
+    if (existing) {
+      // A retry gets its proposal back only when it is the same request: the same vault and payment,
+      // from the same caller (the same API key, or the same person). Anything else learns nothing
+      // about the proposal: an API key limited to one vault, or without the 'read' scope, must not
+      // read through a retry, and nobody is told "created" for a payment that is not the one they sent.
+      const plain = (a: string | undefined) => (a ?? '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+      const was = existing.intent;
+      const same =
+        existing.wallet_id === input.walletId &&
+        existing.api_key_id === (input.apiKey?.id ?? null) &&
+        existing.created_by === input.actor &&
+        was.destination === input.destination &&
+        plain(was.amount) === plain(input.amount) &&
+        (was.memo ?? null) === (input.memo ?? null) &&
+        was.asset?.code === input.asset.code &&
+        (was.asset?.issuer ?? '') === ('issuer' in input.asset ? input.asset.issuer : '');
+      if (!same) throw err('IDEMPOTENCY_KEY_REUSED', 409, 'this Idempotency-Key was already used for another request');
+      return this.getProposal(input.orgId, input.actor, existing.id);
+    }
 
     // Step 2: validation
     const wallet = await this.wallet(input.orgId, input.walletId);
@@ -488,6 +515,15 @@ export class KernelService {
     const intent = { type: 'Payment', walletId: input.walletId, destination: input.destination, asset: input.asset, amount: formatClassic(amountStroops), memo: input.memo ?? null };
 
     return this.db.tx(async (t) => {
+      if (input.apiKey) {
+        // The key was checked before the chain reads above. Check again, holding the row, so a key
+        // revoked in the meantime (revoke() locks the same row) creates nothing, and so does a key
+        // whose creator is no longer an owner or admin.
+        const k = (await t.query<{ revoked_at: unknown; created_by: string }>('SELECT revoked_at, created_by FROM api_keys WHERE id = $1 AND org_id = $2 FOR SHARE', [input.apiKey.id, input.orgId])).rows[0];
+        if (!k || k.revoked_at !== null || k.created_by !== input.actor) throw err('UNAUTHENTICATED', 401, 'API key is not valid');
+        const role = (await t.query<{ role: Role }>('SELECT role FROM memberships WHERE org_id = $1 AND person_id = $2', [input.orgId, input.actor])).rows[0]?.role;
+        if (role !== 'owner' && role !== 'admin') throw err('API_KEY_SCOPE', 403, 'the person who created this API key is no longer an owner or admin');
+      }
       // Step 4: construction, in a lane slot.
       const slot = await this.reserveSlot(t, input.walletId, state.sequence);
       const maxTime = Math.floor(this.now().getTime() / 1000) + (this.deps.roundTtlSeconds ?? 72 * 3600);
@@ -522,8 +558,8 @@ export class KernelService {
       const required = explanation.thresholds.find((r) => r.account === wallet.address)?.required ?? 'medium';
 
       await t.query(
-        `INSERT INTO proposals (id, org_id, wallet_id, intent_type, origin, created_by, idempotency_key, state) VALUES ($1, $2, $3, 'Payment', $4, $5, $6, $7)`,
-        [proposalId, input.orgId, input.walletId, input.origin ?? 'api', input.actor, input.idempotencyKey, s],
+        `INSERT INTO proposals (id, org_id, wallet_id, intent_type, origin, created_by, idempotency_key, state, api_key_id) VALUES ($1, $2, $3, 'Payment', $4, $5, $6, $7, $8)`,
+        [proposalId, input.orgId, input.walletId, input.origin ?? 'api', input.actor, input.idempotencyKey, s, input.apiKey?.id ?? null],
       );
       await t.query('INSERT INTO proposal_revisions (proposal_id, rev, intent, explanation, explanation_hash, explain_context) VALUES ($1, 1, $2, $3, $4, $5)', [
         proposalId,
@@ -532,7 +568,12 @@ export class KernelService {
         exHash,
         JSON.stringify(explainContext),
       ]);
-      await this.audit(t, input.orgId, 'proposal.created', `proposal:${proposalId}`, `person:${input.actor}`, { intent, explanationHash: exHash, state: s });
+      await this.audit(t, input.orgId, 'proposal.created', `proposal:${proposalId}`, input.apiKey ? `apikey:${input.apiKey.prefix}` : `person:${input.actor}`, {
+        intent,
+        explanationHash: exHash,
+        state: s,
+        ...(input.apiKey ? { onBehalfOf: `person:${input.actor}` } : {}),
+      });
       if (s === 'BLOCKED') return { proposalId, state: s, explanation, explanationHash: exHash, roundId: null };
 
       const roundId = randomUUID();

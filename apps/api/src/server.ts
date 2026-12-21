@@ -39,6 +39,7 @@ import { createPgDb } from '@stellaros/db/pg';
 import { buildApp } from './app.js';
 import { AuthService, ConsoleMailer, ResendMailer, type Mailer } from './auth.js';
 import { KeyRegistrationService, parseDeclaredHardwareSwitch } from './key-registration.js';
+import { ApiKeyService } from './api-keys.js';
 import { KernelService } from './service.js';
 import { VaultSetupService } from './vault-setup.js';
 
@@ -125,6 +126,7 @@ const service = new KernelService({ db, chain, allowDeclaredHardware });
 const auth = new AuthService(db, mailer!, { consoleOrigin: publicOrigin });
 // Reads the declared-hardware switch from `service`, as VaultSetupService does: one switch for all.
 const keyRegistration = new KeyRegistrationService(db, service, mailer!);
+const apiKeys = new ApiKeyService(db, service);
 
 // First start on an empty database: create the pilot org and its owner.
 const orgCount = Number((await db.query<{ n: string }>('SELECT count(*)::text AS n FROM orgs')).rows[0]?.n ?? 0);
@@ -146,6 +148,7 @@ const app = buildApp(service, {
   corsOrigins: [signerOrigin],
   vaultSetup: new VaultSetupService(db, chain, service),
   keyRegistration,
+  apiKeys,
 });
 
 /**

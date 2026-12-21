@@ -17,6 +17,7 @@ import { keyRegistrationMessage, sep53Sign } from '@stellaros/kernel';
 import { buildApp } from './app.js';
 import { AuthService, ConsoleMailer } from './auth.js';
 import { KeyRegistrationService, parseDeclaredHardwareSwitch } from './key-registration.js';
+import { ApiKeyService } from './api-keys.js';
 import { KernelService } from './service.js';
 import { VaultSetupService } from './vault-setup.js';
 
@@ -87,6 +88,7 @@ const app = buildApp(service, {
   }),
   // Registration links, as in production; new-key alerts are printed to this log.
   keyRegistration: new KeyRegistrationService(db, service, mailer),
+  apiKeys: new ApiKeyService(db, service),
 });
 
 /** Demo: make this browser's in-app key Ana's vault key (fake chain only). */
