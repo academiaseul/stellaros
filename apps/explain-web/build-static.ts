@@ -139,7 +139,7 @@ mkdirSync(`${OUT}/fonts`, { recursive: true });
 for (const m of fontsCss.matchAll(/fonts\/((sora|ibm-plex-sans|ibm-plex-mono)-latin-\d+-normal\.woff2)/g)) {
   copyFileSync(`${dirname(require.resolve(`@fontsource/${m[2]}/package.json`))}/files/${m[1]}`, `${OUT}/fonts/${m[1]}`);
 }
-html = html.replace('</head>', `<style>\n${fontsCss.replace(/url\('fonts\//g, "url('/fonts/")}</style>\n</head>`);
+html = html.replace('</head>', `<style>\n${fontsCss}</style>\n</head>`);
 writeFileSync(`${OUT}/index.html`, html);
 
 const csp = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ${[...new Set([...PRICE_SERVERS, ...TX_SERVERS.mainnet, ...TX_SERVERS.testnet].map((u) => new URL(u).origin))].join(' ')}; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;

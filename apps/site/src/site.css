@@ -61,7 +61,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--ink-0); scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
 body {
-  margin: 0; background: var(--ink-0); color: var(--fg);
+  margin: 0; background: transparent; /* html paints the ink, so the scroll sky (z-index -1) shows through */ color: var(--fg);
   font: 400 var(--t-md)/1.6 var(--body); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
   overflow-x: hidden;
   isolation: isolate; /* the starfield (z-index -2) and quiet zones (-1) paint above this background, below all content */
@@ -633,3 +633,8 @@ section.block { padding-block: var(--section); }
   .team-facts a::after { content: none; }
   .foot-contact a::after { content: none; }
 }
+
+/* Scroll sky: the hero's starlight carried down the page, faint and slower than the page. */
+.sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 600ms var(--ease); }
+.sky.drawn { opacity: 1; }
+@media print { .sky { display: none; } }
