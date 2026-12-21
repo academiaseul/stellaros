@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+{{CSP}}
+<meta name="description" content="How Treasury Console works: one path for every payment, keys that never leave your team's devices, explanations computed from the exact bytes, and rules the Stellar network enforces.">
+<title>How Treasury Console Works</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="theme.css">
+<style>
+  body { background: transparent; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  section { padding-block: 72px; border-top: 1px solid var(--line); }
+  h1, h2, h3 { font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(34px, 5.4vw, 60px); line-height: 1.04; }
+  h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.15; }
+  h3 { font-size: 16px; line-height: 1.3; letter-spacing: -0.01em; }
+  p { margin: 0; }
+  .lede { font-size: 18px; line-height: 1.6; color: var(--muted); max-width: 62ch; }
+  .lede strong { color: var(--ink); font-weight: 500; }
+  .head { display: grid; gap: 14px; margin-bottom: 36px; max-width: 70ch; }
+  .head p { color: var(--muted); }
+  .accent { color: var(--accent); }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 48px; align-items: center; padding-block: 72px 80px; }
+  .hero-copy { display: grid; gap: 22px; min-width: 0; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .status { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; font: 500 11px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--caution); display: inline-block; box-shadow: 0 0 10px var(--caution); }
+
+  .readout { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; box-shadow: 0 30px 80px -40px var(--accent-soft); }
+  .readout header { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .readout .body { padding: 16px; display: grid; gap: 12px; }
+  .sig { display: grid; grid-template-columns: 112px minmax(0, 1fr) 22px; gap: 12px; align-items: center; font-size: 13px; }
+  .sig .who { color: var(--ink); }
+  .sig .who small { display: block; font: 400 10.5px/1.3 var(--mono); color: var(--muted); letter-spacing: 0.04em; }
+  .track { position: relative; height: 8px; background: var(--raise); border-radius: 2px; overflow: hidden; }
+  .track b { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 2px; }
+  .track b.dim { background: var(--muted); opacity: .55; }
+  .w { font: 500 12px/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+  .thr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+  .thr div { padding: 12px 16px; display: grid; gap: 4px; }
+  .thr div + div { border-left: 1px solid var(--line); }
+  .thr strong { font: 600 22px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .thr span { font-size: 12px; color: var(--muted); }
+
+  /* Pipeline */
+  .pipe { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; counter-reset: step; }
+  .pipe li { background: var(--panel); padding: 18px 16px 20px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .pipe li::before { counter-increment: step; content: counter(step, decimal-leading-zero); font: 500 11px/1 var(--mono); color: var(--accent); letter-spacing: 0.1em; }
+  .pipe p { font-size: 13.5px; color: var(--muted); }
+  .pipe .stop { font: 400 11px/1.45 var(--mono); color: var(--danger); letter-spacing: 0.02em; }
+
+  /* Figures */
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  .fig-scroll { overflow-x: auto; padding: 20px; }
+  .fig-scroll svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); }
+  .fig-scroll svg.full { min-width: 900px; }
+  figcaption { padding: 14px 20px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+  svg text { font-family: var(--mono); }
+
+  /* Two-column notes */
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .note { border: 1px solid var(--line); border-radius: var(--r); padding: 18px; background: var(--panel); display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .note p { color: var(--muted); font-size: 14px; }
+
+  /* Rules */
+  .cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 28px; }
+  .case { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 16px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+  .case .sum { font: 600 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .case .verdict { font: 500 11px/1.3 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; }
+  .case.yes .verdict { color: var(--ok); } .case.no .verdict { color: var(--danger); }
+  .case p { font-size: 13.5px; color: var(--muted); }
+  .rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; margin: 0; padding: 0; list-style: none; }
+  .rules li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+  .rules code, .promises code { font: 500 12px/1.6 var(--mono); color: var(--accent); }
+  .checker-note { margin-bottom: 16px; max-width: 80ch; }
+
+  .promises { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .promises li { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 18px; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 12px; min-width: 0; }
+  .promises h3 { grid-column: 2; }
+  .promises p { grid-column: 2; color: var(--muted); font-size: 14px; }
+  .promises .tag { grid-column: 2; margin-top: 8px; }
+
+  .formula { font: 500 14px/1.6 var(--mono); padding: 14px 18px; border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: var(--r); background: var(--panel); overflow-x: auto; white-space: nowrap; margin-bottom: 16px; }
+
+  .state { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .state > div { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 18px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .state ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: grid; gap: 6px; }
+  .tag { font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; }
+  .tag.ok { color: var(--ok); } .tag.next { color: var(--accent); } .tag.no { color: var(--caution); } .tag.plan { color: var(--muted); }
+  .contact-line { margin-top: 28px; font-size: 16px; color: var(--muted); }
+  .audit-cta { margin-top: 20px; }
+
+  footer.site { border-top: 1px solid var(--line); padding-block: 28px 40px; color: var(--muted); font-size: 13px; display: flex; gap: 12px 24px; flex-wrap: wrap; justify-content: space-between; }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+    .pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .state { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    section { padding-block: 52px; }
+    .pipe, .cases, .rules, .promises, .grid2 { grid-template-columns: minmax(0, 1fr); }
+    .sig { grid-template-columns: 96px minmax(0, 1fr) 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="sitebar">
+  <a class="mark" href="../">
+    <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1b2331" /><rect x="1.5" y="1.5" width="61" height="61" rx="13.5" fill="#0d1219" /><path d="M27.38 22.4 18.58 37.64" stroke="#4fb8f5" stroke-width="6" /><path d="M36.62 22.4 44.54 36.11M23.2 45.64h15.84" stroke="#44556c" stroke-width="6" /><circle cx="32" cy="14.4" r="7.04" fill="#8fd6ff" /><circle cx="13.96" cy="45.64" r="7.04" fill="#8fd6ff" /><circle cx="50.04" cy="45.64" r="5.8" fill="none" stroke="#7d889a" stroke-width="6" /></svg>
+    <span class="brand-text"><span>Treasury Console</span><small>powered by Quorelia</small></span>
+  </a>
+  <span class="ver">Test version</span>
+  <nav class="sitenav" aria-label="Site">
+    <a href="./">Demo</a>
+    <a href="architecture.html" aria-current="page">How it works</a>
+    <a href="../">Overview</a>
+    <a href="mailto:jay@quorelia.org">Contact</a>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="hero">
+      <div class="hero-copy">
+        <span class="label">How it works</span>
+        <h1>Plans the payment.<br><span class="accent">Never holds the key.</span></h1>
+        <p class="lede">Treasury Console is a control plane for teams that move stablecoins on Stellar. It prepares and explains each payment, collects approvals and keeps the record. <strong>Your approvers sign on their own devices, and the Stellar network enforces your vault's rules.</strong></p>
+        <div class="cta">
+          <a class="btn primary" href="./">Try the demo</a>
+          <a class="btn" href="#system">See the whole system</a>
+        </div>
+        <span class="status"><i aria-hidden="true"></i>Testnet only · no security review yet</span>
+      </div>
+
+      <aside class="readout" aria-label="Example vault: signers, weights and thresholds">
+        <header><span class="label">Vault · operating</span><span class="label">master key: 0</span></header>
+        <div class="body">
+          <div class="sig"><span class="who">Approver A<small>phone key</small></span><span class="track"><b style="width:25%"></b></span><span class="w">2</span></div>
+          <div class="sig"><span class="who">Approver B<small>hardware key</small></span><span class="track"><b style="width:25%"></b></span><span class="w">2</span></div>
+          <div class="sig"><span class="who">Owner<small>hardware key</small></span><span class="track"><b style="width:37.5%"></b></span><span class="w">3</span></div>
+          <div class="sig"><span class="who">Admin<small>hardware key</small></span><span class="track"><b style="width:37.5%"></b></span><span class="w">3</span></div>
+          <div class="sig"><span class="who">Cold backup<small>kept offline</small></span><span class="track"><b class="dim" style="width:37.5%"></b></span><span class="w">3</span></div>
+        </div>
+        <div class="thr">
+          <div><strong>4</strong><span>to pay</span></div>
+          <div><strong>4</strong><span>low ops</span></div>
+          <div><strong>8</strong><span>to change signers</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <section id="system">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">00 · The whole system</span>
+        <h2>Every part, and how they connect</h2>
+        <p>From the people at the top to the Stellar network at the bottom. Solid boxes are built and running on testnet. Dashed boxes are designed but not built yet. The blue outlines mark where the keys and the rules live: on your team's devices and on the network, never in the service.</p>
+      </div>
+      <figure>
+        <div class="fig-scroll">
+          <svg class="full" viewBox="0 0 1000 800" role="img" aria-label="Full system diagram: team members, approver devices, partner systems and visitors use the console, the separate signing page, the API and the public Explainer. Every request goes through the API into one kernel pipeline, which stores state and audit records in Postgres. Workers and drivers talk to the Stellar network, where vault accounts enforce the signing thresholds. Approver keys exist only on the team's devices.">
+<defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" /></marker><marker id="ahA4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)" /></marker></defs>
+<text x="40" y="20" font-size="11" letter-spacing="1.4" fill="var(--muted)">WHO USES IT</text>
+<rect x="40" y="30" width="180" height="52" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="52" y="53" font-size="12.5" fill="currentColor">Team members</text><text x="52" y="69" font-size="10.5" fill="var(--muted)">owners · approvers · preparers</text>
+<rect x="260" y="30" width="220" height="52" rx="4" fill="var(--raise)" stroke="var(--accent)" /><text x="272" y="53" font-size="12.5" fill="currentColor">Approver devices</text><text x="272" y="69" font-size="10.5" fill="var(--muted)">phone · hardware key · wallet</text>
+<rect x="520" y="30" width="220" height="52" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="532" y="53" font-size="12.5" fill="var(--muted)">Your systems</text><text x="532" y="69" font-size="10.5" fill="var(--muted)">ERP · payout tools</text>
+<rect x="780" y="30" width="180" height="52" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="792" y="53" font-size="12.5" fill="currentColor">Anyone</text><text x="792" y="69" font-size="10.5" fill="var(--muted)">checking a transaction</text>
+<text x="500" y="128" font-size="11" letter-spacing="1.4" fill="var(--muted)">PUBLIC PAGES</text>
+<rect x="40" y="140" width="180" height="56" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="52" y="165" font-size="12.5" fill="currentColor">Console</text><text x="52" y="181" font-size="10.5" fill="var(--muted)">propose · review · audit</text>
+<rect x="260" y="140" width="220" height="56" rx="4" fill="var(--raise)" stroke="var(--accent)" /><text x="272" y="165" font-size="12.5" fill="currentColor">Signing page</text><text x="272" y="181" font-size="10.5" fill="var(--muted)">separate site · re-checks bytes</text>
+<rect x="780" y="140" width="180" height="56" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="792" y="165" font-size="12.5" fill="currentColor">Explainer</text><text x="792" y="181" font-size="10.5" fill="var(--muted)">decoder</text>
+<path d="M130 82 L 130 140" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" /><text x="138" y="115" font-size="10.5" fill="var(--muted)">sign in</text>
+<path d="M370 82 L 370 140" fill="none" stroke="var(--accent)" stroke-width="1.3" marker-end="url(#ahA4)" /><text x="378" y="115" font-size="10.5" fill="var(--accent)">signatures</text>
+<path d="M630 82 L 630 246" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#ah4)" /><text x="638" y="168" font-size="10.5" fill="var(--muted)">same public API</text>
+<path d="M870 82 L 870 140" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" /><text x="878" y="115" font-size="10.5" fill="var(--muted)">paste a tx</text>
+<rect x="40" y="246" width="920" height="50" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="52" y="268" font-size="12.5" fill="currentColor">API v1</text><text x="52" y="284" font-size="10.5" fill="var(--muted)">one versioned API for our pages and yours · login, signing tickets, validation</text>
+<path d="M130 196 L 130 246" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" /><text x="138" y="225" font-size="10.5" fill="var(--muted)">proposals</text>
+<path d="M370 196 L 370 246" fill="none" stroke="var(--accent)" stroke-width="1.3" marker-end="url(#ahA4)" /><text x="378" y="225" font-size="10.5" fill="var(--accent)">signature only</text>
+<rect x="40" y="336" width="920" height="134" rx="6" fill="none" stroke="var(--line)" />
+<text x="56" y="356" font-size="11" letter-spacing="1.4" fill="var(--muted)">KERNEL · ONE PIPELINE FOR EVERY PAYMENT</text>
+<rect x="59" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="99.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">01 Intent</text>
+<path d="M140 381 L 148 381" stroke="var(--line)" stroke-width="1" />
+<rect x="148" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="188.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">02 Validate</text>
+<path d="M229 381 L 237 381" stroke="var(--line)" stroke-width="1" />
+<rect x="237" y="366" width="81" height="30" rx="3" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="277.5" y="385" font-size="11" text-anchor="middle" fill="var(--muted)">03 Risk</text>
+<path d="M318 381 L 326 381" stroke="var(--line)" stroke-width="1" />
+<rect x="326" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="366.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">04 Build</text>
+<path d="M407 381 L 415 381" stroke="var(--line)" stroke-width="1" />
+<rect x="415" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="455.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">05 Explain</text>
+<path d="M496 381 L 504 381" stroke="var(--line)" stroke-width="1" />
+<rect x="504" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="544.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">06 Policy</text>
+<path d="M585 381 L 593 381" stroke="var(--line)" stroke-width="1" />
+<rect x="593" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="633.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">07 Sign</text>
+<path d="M674 381 L 682 381" stroke="var(--line)" stroke-width="1" />
+<rect x="682" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="722.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">08 Assemble</text>
+<path d="M763 381 L 771 381" stroke="var(--line)" stroke-width="1" />
+<rect x="771" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="811.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">09 Submit</text>
+<path d="M852 381 L 860 381" stroke="var(--line)" stroke-width="1" />
+<rect x="860" y="366" width="81" height="30" rx="3" fill="var(--bg)" stroke="var(--line)" /><text x="900.5" y="385" font-size="11" text-anchor="middle" fill="currentColor">10 Audit</text>
+<rect x="56" y="408" width="206" height="48" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="68" y="429" font-size="12.5" fill="currentColor">Accounts and roles</text><text x="68" y="445" font-size="10.5" fill="var(--muted)">orgs · people · invites</text>
+<rect x="272" y="408" width="206" height="48" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="284" y="429" font-size="12.5" fill="currentColor">Vaults and policy</text><text x="284" y="445" font-size="10.5" fill="var(--muted)">compiler · checker C0–C11</text>
+<rect x="488" y="408" width="206" height="48" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="500" y="429" font-size="12.5" fill="var(--muted)">Compliance</text><text x="500" y="445" font-size="10.5" fill="var(--muted)">sanctions · risk screening</text>
+<rect x="704" y="408" width="240" height="48" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="716" y="429" font-size="12.5" fill="var(--muted)">Notifications</text><text x="716" y="445" font-size="10.5" fill="var(--muted)">email · signed webhooks</text>
+<path d="M500 296 L 500 336" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" />
+<rect x="40" y="500" width="440" height="50" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="52" y="522" font-size="12.5" fill="currentColor">Postgres</text><text x="52" y="538" font-size="10.5" fill="var(--muted)">system of record · hash-chained, append-only audit log</text>
+<rect x="500" y="500" width="460" height="50" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="512" y="522" font-size="12.5" fill="currentColor">Background workers</text><text x="512" y="538" font-size="10.5" fill="var(--muted)">confirm transactions · safe retries</text>
+<path d="M260 470 L 260 500" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" /><text x="270" y="489" font-size="10.5" fill="var(--muted)">state + audit in one transaction</text>
+<path d="M730 470 L 730 500" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" />
+<text x="40" y="578" font-size="11" letter-spacing="1.4" fill="var(--muted)">DRIVERS · BOUGHT INFRASTRUCTURE BEHIND INTERFACES</text>
+<rect x="40" y="590" width="145" height="56" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="52" y="615" font-size="12.5" fill="var(--muted)">Screening</text><text x="52" y="631" font-size="10.5" fill="var(--muted)">provider</text>
+<rect x="195" y="590" width="145" height="56" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="207" y="615" font-size="12.5" fill="var(--muted)">Prices</text><text x="207" y="631" font-size="10.5" fill="var(--muted)">2 oracles · display</text>
+<rect x="350" y="590" width="145" height="56" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="362" y="615" font-size="12.5" fill="var(--muted)">AI provider</text><text x="362" y="631" font-size="10.5" fill="var(--muted)">drafts only</text>
+<rect x="505" y="590" width="145" height="56" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="517" y="615" font-size="12.5" fill="var(--muted)">History</text><text x="517" y="631" font-size="10.5" fill="var(--muted)">indexer</text>
+<rect x="660" y="590" width="145" height="56" rx="4" fill="var(--raise)" stroke="var(--line)" /><text x="672" y="615" font-size="12.5" fill="currentColor">Chain access</text><text x="672" y="631" font-size="10.5" fill="var(--muted)">cross-checked reads</text>
+<rect x="815" y="590" width="145" height="56" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="827" y="615" font-size="12.5" fill="var(--muted)">Fee payer</text><text x="827" y="631" font-size="10.5" fill="var(--muted)">never a vault signer</text>
+<path d="M732 550 L 732 590" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" />
+<rect x="40" y="700" width="920" height="56" rx="4" fill="var(--accent-soft)" stroke="var(--accent)" />
+<text x="56" y="724" font-size="12.5" fill="currentColor">Stellar network · your vault accounts (multisig)</text>
+<text x="56" y="742" font-size="10.5" fill="var(--muted)">thresholds enforced by every validator · the private keys exist only on your team's devices</text>
+<path d="M732 646 L 732 700" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah4)" /><text x="612" y="678" font-size="10.5" fill="var(--muted)">read twice · submit</text>
+<path d="M887 646 L 887 700" fill="none" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 4" marker-end="url(#ah4)" /><text x="896" y="678" font-size="10.5" fill="var(--muted)">fee bumps</text>
+<rect x="40" y="778" width="28" height="14" rx="2" fill="var(--raise)" stroke="var(--line)" /><text x="76" y="789" font-size="11" fill="var(--muted)">built, running on testnet</text>
+<rect x="260" y="778" width="28" height="14" rx="2" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" /><text x="296" y="789" font-size="11" fill="var(--muted)">designed, not built yet</text>
+<rect x="480" y="778" width="28" height="14" rx="2" fill="var(--raise)" stroke="var(--accent)" /><text x="516" y="789" font-size="11" fill="var(--muted)">where the keys and the rules live</text>
+</svg>
+        </div>
+        <figcaption>Only signatures travel from the devices, and the service can check them but never make them. Commodity infrastructure such as RPC providers, price feeds and screening sits behind interfaces, so a provider can be swapped without touching the pipeline. A planned AI assistant would only draft proposals through the same public API; it could never sign.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="flow">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">01 · The pipeline</span>
+        <h2>One path for every payment</h2>
+        <p>Whether a payment starts in the console, the API or a CSV file, it becomes a proposal and goes through the same ten steps, in this order. Any step that can't be completed safely stops the payment with a reason. Nothing passes with just a warning. Risk screening is designed but not built yet; the other nine steps run today.</p>
+      </div>
+      <ol class="pipe">
+        <li><h3>Intent</h3><p>Someone asks for a payment. It gets an ID so a retry can't pay twice.</p><span class="stop">stops if: not allowed for this person</span></li>
+        <li><h3>Validate</h3><p>Addresses, amounts to 7 decimals, assets, trustlines and required memos are checked.</p><span class="stop">stops if: anything malformed</span></li>
+        <li><h3>Risk</h3><p>Screening, new or look-alike payees, unusual amounts, frozen assets.</p><span class="stop">stops if: sanctions hit or frozen entry</span></li>
+        <li><h3>Build</h3><p>The exact transaction, with an expiry, a fee cap and a reserved sequence number.</p><span class="stop">stops if: it can't be built safely</span></li>
+        <li><h3>Explain</h3><p>Plain language, decoded from the built bytes, never from the request.</p><span class="stop">stops if: any part can't be explained</span></li>
+        <li><h3>Policy</h3><p>Which threshold it needs, plus team rules such as amount limits.</p><span class="stop">stops if: a team rule is broken</span></li>
+        <li><h3>Sign</h3><p>Approvers review and sign on their own devices.</p><span class="stop">stops if: rejected or expired</span></li>
+        <li><h3>Assemble</h3><p>Exactly the signatures needed are attached. Extra ones would be rejected.</p><span class="stop">stops if: a signature doesn't verify</span></li>
+        <li><h3>Submit</h3><p>Signers are re-checked against live chain state, then the transaction is sent and confirmed.</p><span class="stop">stops if: the signers changed on chain</span></li>
+        <li><h3>Audit</h3><p>Every outcome, including failures, goes into the hash-chained log.</p><span class="stop">stops if: the log can't be written</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="keys">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">02 · Who holds what</span>
+        <h2>The keys stay with your team</h2>
+        <p>The service holds the plan: who may propose, who must approve, and what happened. The power to move money stays on your team's devices. No key the service holds is a signer on any vault.</p>
+      </div>
+      <figure>
+        <div class="fig-scroll">
+          <svg viewBox="0 0 960 400" role="img" aria-label="Diagram: private keys live only on the team's devices. Devices send signatures to the signing page; the service submits fully signed transactions; the Stellar network enforces the vault's thresholds. A planned fee key would never be a vault signer; today each vault pays its own fees.">
+            <defs>
+              <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" /></marker>
+              <marker id="ahA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)" /></marker>
+            </defs>
+            <!-- zones -->
+            <g fill="none" stroke-width="1">
+              <rect x="20" y="40" width="200" height="330" rx="6" stroke="var(--accent)" />
+              <rect x="270" y="40" width="200" height="330" rx="6" stroke="var(--line)" stroke-dasharray="4 4" />
+              <rect x="520" y="40" width="200" height="330" rx="6" stroke="var(--line)" stroke-dasharray="4 4" />
+              <rect x="770" y="40" width="170" height="330" rx="6" stroke="var(--line)" />
+            </g>
+            <g font-size="11" letter-spacing="1.4" fill="var(--muted)">
+              <text x="30" y="28" fill="var(--accent)">YOUR TEAM'S DEVICES</text>
+              <text x="280" y="28">PUBLIC PAGES</text>
+              <text x="530" y="28">SERVICE</text>
+              <text x="780" y="28">STELLAR NETWORK</text>
+            </g>
+            <!-- boxes -->
+            <g fill="var(--raise)" stroke="var(--line)">
+              <rect x="40" y="70" width="160" height="56" rx="4" /><rect x="40" y="160" width="160" height="56" rx="4" /><rect x="40" y="250" width="160" height="56" rx="4" />
+              <rect x="290" y="70" width="160" height="56" rx="4" /><rect x="290" y="160" width="160" height="56" rx="4" stroke="var(--accent)" /><rect x="290" y="250" width="160" height="56" rx="4" />
+              <rect x="540" y="70" width="160" height="56" rx="4" /><rect x="540" y="160" width="160" height="56" rx="4" /><rect x="540" y="250" width="160" height="56" rx="4" fill="none" stroke="var(--muted)" stroke-dasharray="4 4" />
+              <rect x="782" y="130" width="148" height="110" rx="4" stroke="var(--accent)" />
+            </g>
+            <g font-size="12.5" fill="currentColor">
+              <text x="56" y="95">Phone key</text><text x="56" y="113" font-size="10.5" fill="var(--muted)">cannot be exported</text>
+              <text x="56" y="185">Hardware key</text><text x="56" y="203" font-size="10.5" fill="var(--muted)">shows the tx itself</text>
+              <text x="56" y="275">Wallet</text><text x="56" y="293" font-size="10.5" fill="var(--muted)">its own confirm screen</text>
+              <text x="306" y="95">Console</text><text x="306" y="113" font-size="10.5" fill="var(--muted)">propose · review</text>
+              <text x="306" y="185">Signing page</text><text x="306" y="203" font-size="10.5" fill="var(--muted)">separate site, re-checks</text>
+              <text x="306" y="275">Explainer</text><text x="306" y="293" font-size="10.5" fill="var(--muted)">same code, both sides</text>
+              <text x="556" y="95">API + kernel</text><text x="556" y="113" font-size="10.5" fill="var(--muted)">the ten steps</text>
+              <text x="556" y="185">Database</text><text x="556" y="203" font-size="10.5" fill="var(--muted)">+ hash-chained log</text>
+              <text x="556" y="275" fill="var(--muted)">Fee key (planned)</text><text x="556" y="293" font-size="10.5" fill="var(--muted)">never a vault signer</text>
+              <text x="796" y="158">Vault account</text>
+              <text x="796" y="178" font-size="10.5" fill="var(--muted)">multisig</text>
+              <text x="796" y="196" font-size="10.5" fill="var(--muted)">thresholds checked</text>
+              <text x="796" y="212" font-size="10.5" fill="var(--muted)">by every validator</text>
+            </g>
+            <!-- arrows -->
+            <g fill="none" stroke-width="1.3">
+              <path d="M200 98 C 240 98, 250 180, 290 182" stroke="var(--accent)" marker-end="url(#ahA)" />
+              <path d="M200 188 L 290 188" stroke="var(--accent)" marker-end="url(#ahA)" />
+              <path d="M200 278 C 240 278, 250 196, 290 194" stroke="var(--accent)" marker-end="url(#ahA)" />
+              <path d="M450 98 L 540 98" stroke="currentColor" marker-end="url(#ah)" />
+              <path d="M450 182 C 495 182, 495 112, 540 108" stroke="currentColor" marker-end="url(#ah)" />
+              <path d="M700 98 C 750 98, 750 165, 782 168" stroke="currentColor" marker-end="url(#ah)" />
+              <path d="M700 278 C 750 278, 750 220, 782 216" stroke="var(--muted)" stroke-dasharray="4 4" marker-end="url(#ah)" />
+            </g>
+            <g font-size="10.5" fill="var(--muted)">
+              <text x="214" y="146" fill="var(--accent)">signatures</text>
+              <text x="458" y="88">proposals</text>
+              <text x="470" y="150">signature</text>
+              <text x="712" y="88">signed tx</text>
+              <text x="712" y="306" fill="var(--muted)">fee only (planned)</text>
+            </g>
+            <text x="30" y="352" font-size="10.5" fill="var(--accent)">private keys never leave here</text>
+            <text x="530" y="352" font-size="10.5" fill="var(--muted)">no vault signer on this side</text>
+          </svg>
+        </div>
+        <figcaption>Private keys exist only on the left. The service passes along signatures it can check but can't make, and the network refuses any payment that lacks enough of them.</figcaption>
+      </figure>
+      <div class="grid2">
+        <div class="note"><h3>Why the signing page is a separate site</h3><p>It is small, loads no third-party code, and every script is pinned by hash. A bug in the larger console can't reach the keys on it or change what it shows.</p></div>
+        <div class="note"><h3>If the service is compromised</h3><p>Keys made inside our software never add up to a payment on their own. Every paying quorum needs at least one independent device, such as a hardware key that shows the transaction on its own screen.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="explain">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">03 · Explain before sign</span>
+        <h2>The explanation comes from the exact bytes</h2>
+        <p>The service decodes the built transaction and fingerprints the explanation. The signing device decodes the same bytes again with the same Explainer code and compares fingerprints. If they differ, signing stops.</p>
+      </div>
+      <figure>
+        <div class="fig-scroll">
+          <svg viewBox="0 0 960 230" role="img" aria-label="Diagram: the service and the signing device each decode the same transaction bytes and hash the explanation. Matching hashes allow signing; a mismatch stops it.">
+            <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" /></marker></defs>
+            <g font-size="11" letter-spacing="1.4" fill="var(--muted)"><text x="20" y="40">SERVICE</text><text x="20" y="170">SIGNING DEVICE</text></g>
+            <g fill="var(--raise)" stroke="var(--line)">
+              <rect x="150" y="16" width="170" height="44" rx="4" /><rect x="380" y="16" width="170" height="44" rx="4" />
+              <rect x="150" y="146" width="170" height="44" rx="4" /><rect x="380" y="146" width="170" height="44" rx="4" />
+              <rect x="620" y="81" width="120" height="44" rx="4" stroke="var(--accent)" />
+            </g>
+            <rect x="800" y="40" width="140" height="40" rx="4" fill="var(--ok-bg)" stroke="var(--ok)" />
+            <rect x="800" y="126" width="140" height="40" rx="4" fill="var(--danger-bg)" stroke="var(--danger)" />
+            <g font-size="12" fill="currentColor">
+              <text x="166" y="43">transaction bytes</text><text x="396" y="43">explain → hash A</text>
+              <text x="166" y="173">same bytes</text><text x="396" y="173">explain → hash B</text>
+              <text x="640" y="108">A = B ?</text>
+              <text x="822" y="65" fill="var(--ok)">match: sign</text>
+              <text x="822" y="151" fill="var(--danger)">differ: stop</text>
+            </g>
+            <g fill="none" stroke="currentColor" stroke-width="1.3">
+              <path d="M320 38 L 380 38" marker-end="url(#ah2)" /><path d="M320 168 L 380 168" marker-end="url(#ah2)" />
+              <path d="M235 60 L 235 146" stroke-dasharray="4 4" marker-end="url(#ah2)" />
+              <path d="M550 38 C 590 38, 590 96, 620 98" marker-end="url(#ah2)" /><path d="M550 168 C 590 168, 590 110, 620 108" marker-end="url(#ah2)" />
+              <path d="M740 96 C 770 96, 770 60, 800 60" marker-end="url(#ah2)" /><path d="M740 110 C 770 110, 770 146, 800 146" marker-end="url(#ah2)" />
+            </g>
+            <text x="244" y="108" font-size="10.5" fill="var(--muted)">sent to the device</text>
+          </svg>
+        </div>
+        <figcaption>What you read is what you sign. Hiding an operation would require changing either the bytes or the explanation, and both changes are caught.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="rules">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">04 · Rules the network enforces</span>
+        <h2>Roles become weights, and weights become law</h2>
+        <p>Each person's role turns into a signing weight on the vault. Stellar's validators then refuse any transaction that doesn't reach the threshold. Using the example vault above:</p>
+      </div>
+      <div class="cases">
+        <div class="case yes"><span class="sum">2 + 2 = 4</span><span class="verdict">Can pay</span><p>Two approvers together reach the payment threshold of 4.</p></div>
+        <div class="case no"><span class="sum">2 &lt; 4</span><span class="verdict">Cannot pay</span><p>One approver alone, whatever device they use.</p></div>
+        <div class="case no"><span class="sum">2 + 2 &lt; 8</span><span class="verdict">Cannot change signers</span><p>Approvers together can't rewrite who controls the vault.</p></div>
+        <div class="case yes"><span class="sum">3 + 3 + 2 = 8</span><span class="verdict">Can change signers</span><p>Owner, admin and one more signer. This still works if any one key is lost.</p></div>
+      </div>
+      <p class="muted checker-note">Before a vault is created, and whenever one is imported, a checker confirms these rules hold. It runs on every plan, and again on the live chain state before the vault can pay: a vault that fails is read-only. The signing page decodes the setup transaction again on the device and stops if it differs from what the server described.</p>
+      <ul class="rules">
+        <li><code>C0</code><span>Thresholds and weights are well formed.</span></li>
+        <li><code>C1</code><span>Signer changes stay possible after losing any one key.</span></li>
+        <li><code>C2</code><span>No single person can pay alone.</span></li>
+        <li><code>C3</code><span>Keys made in our software can never reach a payment together.</span></li>
+        <li><code>C4</code><span>Approvers alone can't change the signers.</span></li>
+        <li><code>C5</code><span>A cold-backup key the team marks as hardware always exists.</span></li>
+        <li><code>C6</code><span>The vault's own master key is switched off (required for vaults created here; a warning when one is imported).</span></li>
+        <li><code>C7</code><span>Only plain signature keys, no exotic signer types.</span></li>
+        <li><code>C8</code><span>No key held by the service is ever a signer.</span></li>
+        <li><code>C9</code><span>At most 20 signers, changed in one atomic step.</span></li>
+        <li><code>C10</code><span>A signer change must be signable by today's signers and leave a setup that passes these rules (applies once the console builds signer changes).</span></li>
+        <li><code>C11</code><span>Without any key made in our software, your other keys can still change the signers.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="promises">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">05 · Trust guarantees</span>
+        <h2>Eight promises the design keeps</h2>
+        <p>They come from the structure of the system, not from policy documents. T1–T3 hold today: T1 because the service holds no signing key at all, T2 through the property-tested checker rule C3, and T3 by design, since no code path turns a login into a signature. T4 has nothing to enforce yet, because the product has no AI. T5–T8 arrive with the features they cover.</p>
+      </div>
+      <ol class="promises">
+        <li><code>T1</code><h3>We can't move your funds</h3><p>No key we hold is a signer on your vault, alone or combined with others.</p><span class="tag next">By design</span></li>
+        <li><code>T2</code><h3>A breach of our service isn't enough</h3><p>Every paying quorum includes an independent device.</p><span class="tag ok">Tested</span></li>
+        <li><code>T3</code><h3>Signing in is not signing</h3><p>Logins, sessions and API keys can never produce a signature.</p><span class="tag next">By design</span></li>
+        <li><code>T4</code><h3>AI only drafts</h3><p>A future assistant may draft proposals. It can never sign or change signers or rules.</p><span class="tag plan">Planned</span></li>
+        <li><code>T5</code><h3>No hidden upgrade powers</h3><p>We hold no authority to change contracts you use.</p><span class="tag plan">Planned</span></li>
+        <li><code>T6</code><h3>Everything is on the record</h3><p>Every payment goes through the pipeline and is logged. Payments made outside it will be flagged once history indexing ships.</p><span class="tag plan">Planned</span></li>
+        <li><code>T7</code><h3>Clear about who enforces what</h3><p>Every rule says whether the network enforces it or only our workflow does.</p><span class="tag plan">Planned</span></li>
+        <li><code>T8</code><h3>Nothing moves silently</h3><p>No background job or alert can start a signing round. Only a person's action can.</p><span class="tag plan">Planned</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="audit">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">06 · The record</span>
+        <h2>A hash-chained log of every change</h2>
+        <p>Every state change is written together with its log entry in one database transaction. Each entry's hash includes the previous one, so editing any past record breaks every hash after it. Our server re-verifies the chain every time the log is viewed. In the demo you can also download the log and check it with the <a href="verify.html">audit verifier</a>, which recomputes every hash in your browser.</p>
+        <p>The log is tamper-evident against a head hash you keep. Whoever controls the database could rewrite a record and recompute every hash after it, but the chain would no longer reach a head hash you saved before. Emailing owners the head hash every day is designed but not built yet.</p>
+      </div>
+      <div class="formula">hash<sub>n</sub> = SHA-256( hash<sub>n−1</sub> ‖ canonical_json( record<sub>n</sub> ) )</div>
+      <figure>
+        <div class="fig-scroll">
+          <svg viewBox="0 0 960 130" role="img" aria-label="Diagram: four audit records in a chain, each carrying the previous record's hash.">
+            <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)" /></marker></defs>
+            <g fill="var(--raise)" stroke="var(--line)">
+              <rect x="20" y="20" width="190" height="90" rx="4" /><rect x="260" y="20" width="190" height="90" rx="4" /><rect x="500" y="20" width="190" height="90" rx="4" /><rect x="740" y="20" width="190" height="90" rx="4" stroke="var(--accent)" />
+            </g>
+            <g font-size="11" fill="var(--muted)"><text x="36" y="42">#6 signature.added</text><text x="276" y="42">#7 round.threshold_met</text><text x="516" y="42">#8 round.submitted</text><text x="756" y="42" fill="var(--accent)">#9 transaction.confirmed</text></g>
+            <g font-size="12" fill="currentColor"><text x="36" y="72">prev 3c9e…41a0</text><text x="276" y="72">prev 8f12…d7c3</text><text x="516" y="72">prev 0b6a…92ee</text><text x="756" y="72">prev 5d40…1fb8</text></g>
+            <g font-size="12" fill="var(--muted)"><text x="36" y="94">hash 8f12…d7c3</text><text x="276" y="94">hash 0b6a…92ee</text><text x="516" y="94">hash 5d40…1fb8</text><text x="756" y="94">hash a1df…e600</text></g>
+            <g fill="none" stroke="var(--accent)" stroke-width="1.3"><path d="M210 65 L 260 65" marker-end="url(#ah3)" /><path d="M450 65 L 500 65" marker-end="url(#ah3)" /><path d="M690 65 L 740 65" marker-end="url(#ah3)" /></g>
+          </svg>
+        </div>
+        <figcaption>The last four records of a payment, with illustrative shortened hashes. In the demo, the audit page verifies the real chain in your browser.</figcaption>
+      </figure>
+      <div class="cta audit-cta"><a class="btn" href="verify.html">Check an audit export yourself</a></div>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="wrap">
+      <div class="head">
+        <span class="label">07 · Where it stands</span>
+        <h2>Early and independent, on testnet first</h2>
+        <p>This is an early, independent project. Here is what exists today and what doesn't yet.</p>
+      </div>
+      <div class="state">
+        <div><span class="tag ok">Working on testnet</span><ul><li>Create or import a multisig vault</li><li>Propose, explain, approve and submit payments</li><li>Signing page with a phone key</li><li>Policy checker C0–C11, property-tested</li><li>Hash-chained audit log, re-verified on every view</li></ul></div>
+        <div><span class="tag next">Next</span><ul><li>Pilot with design partners on testnet</li><li>Ledger and wallet signing on the signing page</li><li>Payout batches from CSV</li><li>Reconciliation of on-chain history</li></ul></div>
+        <div><span class="tag no">Not yet</span><ul><li>Independent security review</li><li>Mainnet: the service refuses it until that review is done</li><li>Sanctions and risk screening</li><li>Any real money</li></ul></div>
+      </div>
+      <p class="contact-line">Questions, or want to try it with your team on testnet? <a href="mailto:jay@quorelia.org">Contact the team</a> or <a href="./">try the demo</a>.</p>
+    </div>
+  </section>
+</main>
+
+<div class="wrap">
+  <footer class="site">
+    <span>Treasury Console, powered by Quorelia · test version</span>
+    <span>This is independent software, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.</span>
+  </footer>
+</div>
+</body>
+</html>

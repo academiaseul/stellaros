@@ -1,0 +1,19 @@
+{
+  "name": "@stellaros/db",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./core": "./src/core.ts",
+    "./pg": "./src/pg.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

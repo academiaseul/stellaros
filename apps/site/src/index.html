@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{{CSP}}
+<title>{{BRAND}} · Team approvals for Stellar payments</title>
+<meta name="description" content="Team approvals for stablecoin and XLM payments on Stellar: see exactly what a payment does, approve on your own devices. We hold no key to your funds. Testnet preview.">
+<link rel="canonical" href="{{SITE_URL}}">
+{{ALTERNATES}}
+<meta name="theme-color" content="#05070b">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{SITE_URL}}">
+<meta property="og:site_name" content="{{BRAND}}">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_LA">
+<meta property="og:title" content="{{BRAND}} · Team approvals for Stellar payments">
+<meta property="og:description" content="Someone proposes a payment, everyone sees exactly what it will do, and approvers sign on their own devices. The Stellar network enforces your approval rules. Testnet preview.">
+<meta property="og:image" content="{{SITE_URL}}og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{BRAND}}: stablecoin payments, approved as a team. Keys stay with your signers. Testnet preview.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="{{BRAND}}: stablecoin payments, approved as a team. Keys stay with your signers. Testnet preview.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+{{STYLES}}
+{{SCRIPT}}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Pilot links: the contact address plus a subject and a four-line body taken from the discovery
+     calls (strategy §3.6), so replies arrive with the basics. Commercial terms stay off the page (decision D1). -->
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="{{BRAND_LABEL}}, home">{{MARK}}{{BRAND_LOCKUP}}</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu nav-cta" aria-label="Open menu">{{icon:menu:i-open}}{{icon:x:i-close}}</button>
+    <nav class="nav-links" id="nav-menu" aria-label="Primary">
+      <a href="#product">Product</a>
+      <a href="#pilot">Pilot</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#faq">FAQ</a>
+      <a href="security.html">Security</a>
+      <a class="lang-link" href="es/" hreflang="es" lang="es">{{icon:languages}}Español</a>
+    </nav>
+    <div class="nav-actions" id="nav-cta">
+      <a class="btn btn-sm" href="{{CONTACT_HREF}}?subject=Testnet%20pilot&amp;body=Company%3A%0D%0AWhat%20you%20pay%20on%20Stellar%20(assets%2C%20payouts%20a%20month)%3A%0D%0AWho%20prepares%20and%20who%20approves%20today%3A%0D%0ATools%20you%20use%20now%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}" aria-label="Talk to us about a testnet pilot">Talk to us<span class="nav-long">&nbsp;about a testnet pilot</span></a>
+      <a class="btn btn-sm btn-signal" href="{{DEMO_URL}}">Open demo {{icon:arrow-up-right}}</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ======================= HERO ======================= -->
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <!-- the dust: a seeded particle sky drawn by site.ts, which a mouse stirs (not with reduced motion, on touch screens or while paused); without the script, the starfield -->
+    <canvas class="dust" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="hero-copy">
+        <span class="status-chip"><i aria-hidden="true"></i>Testnet preview · no security review yet</span>
+        <h1 id="hero-title">Stablecoin payments, approved as a team. <span><em>Keys stay with your signers.</em></span></h1>
+        <p class="lede">{{BRAND}} is the approval workflow for teams that pay in stablecoins and XLM from shared Stellar accounts. Someone proposes a payment, everyone sees exactly what it will do, and approvers sign on their own devices. The Stellar network refuses any payment without enough approvals, and we never hold a key that can move your money.</p>
+        <div class="cta-row">
+          <a class="btn btn-signal" href="{{DEMO_URL}}">Open the demo {{icon:arrow-up-right}}</a>
+          <a class="btn" href="{{CONTACT_HREF}}?subject=Testnet%20pilot&amp;body=Company%3A%0D%0AWhat%20you%20pay%20on%20Stellar%20(assets%2C%20payouts%20a%20month)%3A%0D%0AWho%20prepares%20and%20who%20approves%20today%3A%0D%0ATools%20you%20use%20now%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Talk to us about a testnet pilot</a>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <figure class="plane" role="img" aria-label="Diagram: the control plane in the middle connects wallets and signers, applications, treasury vaults, verification, payment flows and the Stellar network. Signatures come in from signers' devices; fully signed transactions go out to the network.">
+          <svg class="wires" viewBox="0 0 560 500" aria-hidden="true" focusable="false">
+            <g>
+              <path class="wire" d="M120 60 L 150 60 C 205 60, 210 92, 210 122 L 210 160" />
+              <path class="wire-flow" d="M120 60 L 150 60 C 205 60, 210 92, 210 122 L 210 160" />
+              <path class="wire" d="M440 60 L 410 60 C 355 60, 350 92, 350 122 L 350 160" />
+              <path class="wire-flow slow" d="M440 60 L 410 60 C 355 60, 350 92, 350 122 L 350 160" />
+              <path class="wire" d="M120 220 L 190 220" />
+              <path class="wire-flow rev slow" d="M120 220 L 190 220" />
+              <path class="wire" d="M440 220 L 370 220" />
+              <path class="wire-flow rev" d="M440 220 L 370 220" />
+              <path class="wire" d="M120 410 L 150 410 C 178 410, 178 360, 178 318 L 178 290" />
+              <path class="wire-flow rev slow" d="M120 410 L 150 410 C 178 410, 178 360, 178 318 L 178 290" />
+              <path class="wire" d="M440 410 L 410 410 C 382 410, 382 360, 382 318 L 382 290" />
+              <path class="wire-flow rev" d="M440 410 L 410 410 C 382 410, 382 360, 382 318 L 382 290" />
+              <path class="wire" d="M280 300 L 280 370" />
+            </g>
+          </svg>
+          <div class="node n1">{{icon:key-round}}<div>Wallets &amp; signers<small>keys stay on devices</small></div></div>
+          <div class="node n2">{{icon:blocks}}<div>Applications<small>console · API</small></div></div>
+          <div class="node n3">{{icon:landmark}}<div>Treasury vaults<small>multisig accounts</small></div></div>
+          <div class="node n4">{{icon:shield-check}}<div>Verification<small>explain · audit</small></div></div>
+          <div class="node n5">{{icon:send}}<div>Payment flows<small>propose → settle</small></div></div>
+          <div class="node n6">{{icon:network}}<div>Stellar network<small>enforces thresholds</small></div></div>
+
+          <div class="core">
+            <div class="core-head"><strong>Control plane</strong>{{MARK}}</div>
+            <ol class="steps">
+              <li><span>Propose</span><span>intent</span></li>
+              <li><span>Explain</span><span>from bytes</span></li>
+              <li><span>Approve</span><span>on devices</span></li>
+              <li><span>Submit</span><span>re-checked</span></li>
+              <li><span>Audit</span><span>hash-chained</span></li>
+            </ol>
+          </div>
+
+          <div class="panel-float pf-proposal">
+            <header><strong>Invoice 1042</strong><span class="tag-demo">Demo</span></header>
+            <dl class="kv">
+              <dt>Amount</dt><dd>250 XLM</dd>
+              <dt>Approvals</dt><dd>1 of 2</dd>
+            </dl>
+            <div class="quorum" aria-hidden="true"><span class="on"></span><span></span></div>
+          </div>
+        </figure>
+        <!-- outside the figure: its role="img" hides everything inside it from assistive technology.
+             site.ts shows it; without the script nothing could pause, so it stays hidden -->
+        <button class="motion-toggle" type="button" hidden>{{icon:pause:i-pause}}{{icon:play:i-play}}<span>Pause animation</span></button>
+      </div>
+
+      <div class="hero-proof">
+        <ul>
+          <li>{{icon:key-round}}We hold no key to your funds</li>
+          <li>{{icon:shield-check}}The network enforces your approval rules</li>
+          <li>{{icon:scroll-text}}A tamper-evident record of who approved what</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PROBLEM ======================= -->
+  <!-- Only pains the testnet preview already answers; each card says what is built and what is not. -->
+  <section class="block" id="problem" aria-labelledby="problem-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>01</b> · The problem</span>
+        <h2 id="problem-title">If your team pays from a shared Stellar account</h2>
+        <p>Stellar's multisig makes the network refuse a payment without enough signatures. The protocol leaves the rest to your team: reading what you sign, collecting signatures in time, deciding who may act and keeping a record. {{BRAND}} holds that plan for moving money. It never holds the power to move it.</p>
+      </div>
+      <div class="caps">
+        <article class="cap">
+          <div class="cap-icon">{{icon:file-search}}</div>
+          <h3>Approvers sign what they can't read</h3>
+          <p>A Stellar transaction reaches approvers as an encoded string that doesn't say, in words, what it pays, to whom, or what else it changes.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Built · testnet preview</h4><ul><li>A plain-language explanation decoded from the exact transaction bytes</li><li>The approver's device decodes it again and stops on any mismatch</li></ul></div>
+            <div class="next"><h4>Roadmap</h4><ul><li>Ledger hardware signing</li></ul></div>
+          </div>
+        </article>
+        <article class="cap">
+          <div class="cap-icon">{{icon:timer-reset}}</div>
+          <h3>Signatures go stale mid-round</h3>
+          <p>Every transaction is tied to the account's sequence number. If another payment moves it while approvers are still signing, the signatures collected so far can't be used.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Built · testnet preview</h4><ul><li>One payment collects signatures per vault at a time</li><li>Sequence and signatures re-checked against live chain state before submitting; a stale round is stopped, not sent</li></ul></div>
+            <div class="next"><h4>Roadmap</h4><ul><li>Several payments in flight per vault, once wallet testing passes</li></ul></div>
+          </div>
+        </article>
+        <article class="cap">
+          <div class="cap-icon">{{icon:users}}</div>
+          <h3>One person holds the key that matters</h3>
+          <p>On a shared account, one lost device can lock the team out, and one person acting alone can move money the team never agreed to.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Built · testnet preview</h4><ul><li>Signer setups checked against 11 safety rules (C0–C9, C11) before a vault can pay</li><li>No single person can pay alone; losing any one key still leaves signer changes possible</li><li>Thresholds enforced by the Stellar network</li></ul></div>
+            <div class="next"><h4>Roadmap</h4><ul><li>Amount limits and payee allow-lists</li></ul></div>
+          </div>
+        </article>
+        <article class="cap">
+          <div class="cap-icon">{{icon:scroll-text}}</div>
+          <h3>Approvals live in chat threads</h3>
+          <p>When someone asks who approved a payment and what it did, signed transaction blobs in a chat thread don't answer it.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Built · testnet preview</h4><ul><li>Every proposal, signature and submission in a hash-chained audit log</li><li>The chain is re-verified every time the log is viewed</li></ul></div>
+            <div class="next"><h4>Roadmap</h4><ul><li>Audit exports and evidence attachments in the console</li></ul></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PRODUCT ======================= -->
+  <section class="block" id="product" aria-labelledby="product-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>02</b> · Product</span>
+        <h2 id="product-title">{{PRODUCT_HEADING}}</h2>
+        <p>A team proposes a payment, reads exactly what it will do, approves it on separate devices, and keeps a tamper-evident record. These are real screens from the public demo.</p>
+      </div>
+      <div class="show">
+        <div class="show-side">
+        <div class="show-tabs" role="tablist" aria-label="Product screens">
+          <button class="show-tab" role="tab" id="tab-review" aria-controls="shot-review" aria-selected="true" tabindex="0"><strong>Review</strong><span>Plain language from the exact bytes, with its fingerprint.</span></button>
+          <button class="show-tab" role="tab" id="tab-approve" aria-controls="shot-approve" aria-selected="false" tabindex="-1"><strong>Approve</strong><span>Signed on the approver's own device, after it re-checks.</span></button>
+          <button class="show-tab" role="tab" id="tab-rules" aria-controls="shot-rules" aria-selected="false" tabindex="-1"><strong>Vault rules</strong><span>Roles compiled into weights and checked against the safety rules first.</span></button>
+          <button class="show-tab" role="tab" id="tab-audit" aria-controls="shot-audit" aria-selected="false" tabindex="-1"><strong>Audit</strong><span>Every event chained by hash and verified on screen.</span></button>
+          <button class="show-tab" role="tab" id="tab-inbox" aria-controls="shot-inbox" aria-selected="false" tabindex="-1"><strong>Inbox</strong><span>Every payment and what it is waiting for, in one queue.</span></button>
+        </div>
+          <p class="show-note">Not shown because they aren't built yet: balance overview, asset allocation and full transaction history. They are on the roadmap.</p>
+        </div>
+        <div class="window">
+          <div class="window-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="window-url">{{SITE_HOST}}/demo/</span><span class="tag-demo">Demo data</span></div>
+          <div class="window-body">
+            <div class="shot active" tabindex="0" role="tabpanel" id="shot-review" aria-labelledby="tab-review">
+              <figure><img src="img/screen-payment.jpg" width="1432" height="1686" alt="Payment detail: what it does, pay 250 XLM from the vault to the supplier, memo, maximum fee, expiry and explanation hash." loading="lazy" decoding="async"><figcaption>Review · the explanation hash ties what you read to what you sign.</figcaption></figure>
+            </div>
+            <div class="shot pair" tabindex="0" role="tabpanel" id="shot-approve" aria-labelledby="tab-approve" hidden>
+              <figure><img src="img/screen-signer.jpg" width="692" height="1422" alt="Signing page on an approver's phone: verified on this device, the transaction is exactly what the server described." loading="lazy" decoding="async"><figcaption>Phone · a key the browser cannot export.</figcaption></figure>
+              <figure><img src="img/screen-hardware.jpg" width="720" height="1000" alt="Simulated hardware key showing the decoded payment before approval." loading="lazy" decoding="async"><figcaption>Hardware key · simulated in the demo.</figcaption></figure>
+            </div>
+            <div class="shot" tabindex="0" role="tabpanel" id="shot-rules" aria-labelledby="tab-rules" hidden>
+              <figure><img src="img/screen-vault-rules.jpg" width="1428" height="1602" alt="Vault rules preview: these rules pass every safety check; no single person can pay alone; losing any single key still leaves signer changes possible." loading="lazy" decoding="async"><figcaption>Vault rules · checked before anything touches the network.</figcaption></figure>
+            </div>
+            <div class="shot" tabindex="0" role="tabpanel" id="shot-audit" aria-labelledby="tab-audit" hidden>
+              <figure><img src="img/screen-audit.jpg" width="1432" height="1686" alt="Audit log: hash chain verified, with signature, threshold met, submitted and confirmed events." loading="lazy" decoding="async"><figcaption>Audit · changing any past record would break the chain.</figcaption></figure>
+            </div>
+            <div class="shot" tabindex="0" role="tabpanel" id="shot-inbox" aria-labelledby="tab-inbox" hidden>
+              <figure><img src="img/screen-inbox.jpg" width="1432" height="1686" alt="Treasury Console inbox listing a 250 XLM payment for invoice 1042 as confirmed." loading="lazy" decoding="async"><figcaption>Inbox · after two approvals the payment is confirmed (simulated network).</figcaption></figure>
+            </div>
+          </div>
+          <div class="window-foot"><span>Simulated testnet data · runs entirely in the visitor's browser</span><a class="link-arrow" href="{{DEMO_URL}}">Try it yourself {{icon:arrow-up-right}}</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= LIMITS ======================= -->
+  <section class="block" id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>03</b> · Limits</span>
+        <h2 id="limits-title">What we can't do.</h2>
+        <p>{{BRAND}} holds the plan for moving money: who may propose, who must approve, what a transaction will do and what happened afterwards. It never holds the power to move it.</p>
+        <a class="link-arrow" href="security.html">Security model and known limits {{icon:arrow-right}}</a>
+      </div>
+      <div class="boundary">
+        <div><h3>{{icon:key-round}}We can't pay on our own</h3><p>Our service holds no key that can sign for your vault. A vault can pay only if the keys inside our software stay below every threshold, so every payment needs an approval from an independent device.</p></div>
+        <div><h3>{{icon:eye}}What you read is what you sign</h3><p>The approver's device recomputes the explanation from the transaction bytes and refuses to sign on any difference.</p></div>
+        <div><h3>{{icon:plug}}We can't lock you in</h3><p>Vaults are standard Stellar multisig accounts with no signer of ours. The rules checker requires the keys you hold outside our software to reach every threshold together, even if every key from our signing page is lost (rule C11).</p></div>
+        <div><h3>{{icon:log-in}}Signing in isn't signing</h3><p>Sign-in links, sessions and signing tickets can't sign a transaction. Only keys on your signers' devices can.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= WHO WE'RE BUILDING FOR ======================= -->
+  <!-- Segments from the strategy (§3.1), stated as who we build for: none of them is a customer. -->
+  <section class="block" id="who-for" aria-labelledby="who-for-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>04</b> · Who it's for</span>
+        <h2 id="who-for-title">Who we're building for.</h2>
+        <p>Teams that move stablecoins on Stellar every week and need more than one person to agree before money leaves. During the testnet preview, no one runs {{BRAND}} with real money.</p>
+      </div>
+      <div class="uses">
+        <article class="use"><span class="num">01</span><h3>Payment and remittance fintechs</h3><p>Stablecoin payments prepared by one person and approved by others, with nobody able to pay alone.</p><p class="tech">Role-based approvals · network-enforced thresholds</p></article>
+        <article class="use"><span class="num">02</span><h3>Anchors' settlement desks</h3><p>Moving USDC between operating accounts with clear sign-off, and a plain-language check of every transfer before anyone signs.</p><p class="tech">Explanations from bytes · cross-checked vault reads</p></article>
+        <article class="use"><span class="num">03</span><h3>RWA operations teams</h3><p>Operating-account payments with a record of who approved what, each entry chained by hash to the one before.</p><p class="tech">Hash-chained audit log · public ledger</p></article>
+        <article class="use"><span class="num">04</span><h3>Teams funded by the Stellar Community Fund</h3><p>A shared vault, so grant money doesn't sit on one person's key, with a cold-backup key so one lost device can't lock the team out.</p><p class="tech">Multisig vaults · checked signer setups</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PILOT ======================= -->
+  <!-- The hosted pilot service is not deployed yet: this section invites a call and promises nothing else. -->
+  <section class="block" id="pilot" aria-labelledby="pilot-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>05</b> · Pilot</span>
+        <h2 id="pilot-title">What &lsquo;testnet preview&rsquo; means for you.</h2>
+        <p>{{BRAND}} runs end to end on Stellar's test network. It is not ready for real money, and a pilot starts with a conversation.</p>
+      </div>
+      <div class="pilot">
+        <div class="pilot-col now">
+          <h3>{{icon:circle-check}}Today</h3>
+          <ul>
+            <li>The whole payment flow runs on Stellar's test network with test funds: a multisig vault, a proposal, its review, approvals from separate signers, submission and the audit log.</li>
+            <li>You can walk through it now in the demo, simulated in your browser.</li>
+          </ul>
+        </div>
+        <div class="pilot-col next">
+          <h3>{{icon:circle-dashed}}Not yet</h3>
+          <ul>
+            <li>No real money: the service refuses Stellar's main network until an independent security review is done.</li>
+            <li>The hosted pilot service isn't running yet.</li>
+            <li>Ledger signing, CSV payout batches and reconciliation are on the roadmap.</li>
+          </ul>
+        </div>
+        <div class="pilot-col start">
+          <h3>{{icon:messages-square}}How a pilot starts</h3>
+          <ol>
+            <li>A call about how your team pays today: who prepares, who approves, which assets, how often.</li>
+            <li>Your real signer structure, checked against the rules: could one lost key lock it, or one person pay alone?</li>
+            <li>Once the hosted service is running, a testnet vault with that structure, and payment rounds your team runs on its own devices.</li>
+            <li>Mainnet only after the independent review, and only if you choose to.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="cta-row pilot-cta">
+        <a class="btn btn-signal" href="{{CONTACT_HREF}}?subject=Testnet%20pilot&amp;body=Company%3A%0D%0AWhat%20you%20pay%20on%20Stellar%20(assets%2C%20payouts%20a%20month)%3A%0D%0AWho%20prepares%20and%20who%20approves%20today%3A%0D%0ATools%20you%20use%20now%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Talk to us about a testnet pilot {{icon:arrow-right}}</a>
+        <a class="btn" href="{{DEMO_URL}}">Open the demo {{icon:arrow-up-right}}</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= ARCHITECTURE ======================= -->
+  <section class="block" id="architecture" aria-labelledby="arch-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>06</b> · Architecture</span>
+        <h2 id="arch-title">Infrastructure that connects the pieces.</h2>
+        <p>The control plane sits between your applications and the Stellar network. It orchestrates and verifies; it does not hold keys, run the network or decide finality.</p>
+      </div>
+      <div class="arch">
+        <div class="stack">
+          <div class="layers" role="tablist" aria-label="Architecture layers" aria-orientation="vertical">
+          <button class="layer" type="button" role="tab" id="layer-apps" aria-controls="arch-apps" aria-selected="false" tabindex="-1" data-layer="apps"><span class="eyebrow"><span>Layer 1</span><span>you</span></span><strong>Applications and users</strong><span class="sub">Console, signing page, your systems</span></button>
+          <button class="layer core-layer" type="button" role="tab" id="layer-plane" aria-controls="arch-plane" aria-selected="true" tabindex="0" data-layer="plane"><span class="eyebrow"><span>Layer 2</span><span>{{BRAND}}</span></span><strong>Control plane</strong><span class="sub">One pipeline for every payment</span></button>
+          <button class="layer" type="button" role="tab" id="layer-services" aria-controls="arch-services" aria-selected="false" tabindex="-1" data-layer="services"><span class="eyebrow"><span>Layer 3</span><span>{{BRAND}}</span></span><strong>Policies, verification and integrations</strong><span class="sub">Policy checker, Explainer, audit chain, chain access</span></button>
+          <button class="layer" type="button" role="tab" id="layer-network" aria-controls="arch-network" aria-selected="false" tabindex="-1" data-layer="network"><span class="eyebrow"><span>Layer 4</span><span>outside {{BRAND}}</span></span><strong>Stellar network, wallets and assets</strong><span class="sub">Vault accounts, validators, signing devices</span></button>
+          </div>
+          <div class="keys-rail">
+            {{icon:key-round}}
+            <div><strong>Signing authority</strong><p>Private keys live only on your signers' devices. Only signatures travel through the control plane.</p></div>
+            {{icon:lock}}
+          </div>
+        </div>
+
+        <div class="arch-detail">
+          <div class="arch-panel" role="tabpanel" id="arch-apps" aria-labelledby="layer-apps" tabindex="0" data-panel="apps" hidden>
+            <span class="eyebrow">Layer 1</span>
+            <h3>Applications and users</h3>
+            <p>People and systems ask for payments and approve them. Every client uses the same versioned API, so there is no private back door.</p>
+            <ul>
+              <li><span class="st now">Now</span><span>The console for preparers, approvers, owners and auditors</span></li>
+              <li><span class="st now">Now</span><span>A separate signing page that re-decodes every transaction on the device</span></li>
+              <li><span class="st next">Roadmap</span><span>Your ERP and payout tools through partner API access</span></li>
+            </ul>
+          </div>
+          <div class="arch-panel" role="tabpanel" id="arch-plane" aria-labelledby="layer-plane" tabindex="0" data-panel="plane">
+            <span class="eyebrow">Layer 2 · {{BRAND}}</span>
+            <h3>Control plane</h3>
+            <p>Every payment becomes a typed proposal and goes through the same steps. If any step cannot complete safely, the payment stops with a reason.</p>
+            <ul>
+              <li><span class="st now">Now</span><span>Propose → validate → build → explain → sign → assemble → re-check on chain → submit → audit</span></li>
+              <li><span class="st now">Now</span><span>Each state change and its audit record commit in one database transaction</span></li>
+              <li><span class="st never">Never</span><span>Holds a key that can move funds, alone or with other keys it holds</span></li>
+            </ul>
+          </div>
+          <div class="arch-panel" role="tabpanel" id="arch-services" aria-labelledby="layer-services" tabindex="0" data-panel="services" hidden>
+            <span class="eyebrow">Layer 3 · {{BRAND}}</span>
+            <h3>Policies, verification and integrations</h3>
+            <p>The services that make each step checkable: rules checked before use, explanations from bytes, and vault reads that are cross-checked.</p>
+            <ul>
+              <li><span class="st now">Now</span><span>Policy compiler and checker for signer setups (rules C0–C11, property-tested against a brute-force oracle)</span></li>
+              <li><span class="st now">Now</span><span>Transaction Explainer and a hash-chained audit log with a verifier</span></li>
+              <li><span class="st now">Now</span><span>Vault state (signers, thresholds, sequence) read from every configured RPC provider and compared; any disagreement stops the payment</span></li>
+              <li><span class="st next">Roadmap</span><span>A second, independent RPC provider for the pilot</span></li>
+              <li><span class="st next">Roadmap</span><span>Screening, history indexing, notifications and webhooks</span></li>
+            </ul>
+          </div>
+          <div class="arch-panel" role="tabpanel" id="arch-network" aria-labelledby="layer-network" tabindex="0" data-panel="network" hidden>
+            <span class="eyebrow">Layer 4 · outside {{BRAND}}</span>
+            <h3>Stellar network, wallets and assets</h3>
+            <p>Your vaults are ordinary Stellar multisig accounts. The network checks signatures against their thresholds; signing devices hold the keys.</p>
+            <ul>
+              <li><span class="st now">Now</span><span>Vault thresholds and signer weights enforced by Stellar validators</span></li>
+              <li><span class="st now">Now</span><span>Signing with a non-exportable browser key on the approver's device; Freighter and paste-in signing on the signing page (wallet testing pending)</span></li>
+              <li><span class="st next">Roadmap</span><span>Ledger hardware signing</span></li>
+              <li><span class="st never">Never</span><span>Controls the network or guarantees finality: settlement is the network's</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= STELLAR ======================= -->
+  <section class="block" id="stellar" aria-labelledby="stellar-title">
+    <div class="wrap stellar">
+      <div class="head flush">
+        <span class="eyebrow"><b>07</b> · Ecosystem</span>
+        <h2 id="stellar-title">Built for Stellar.</h2>
+        <p>Stellar was designed for moving assets: issuance, payments and multi-signature control are part of the protocol. {{BRAND}} builds on those primitives instead of reinventing them.</p>
+        <p class="placeholder-note">{{BRAND}} is independent software, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.</p>
+        <a class="link-arrow" href="{{STELLAR_DOCS}}">Stellar developer documentation {{icon:arrow-up-right}}</a>
+      </div>
+      <div class="stellar-list">
+        <div class="stellar-item"><h3>{{icon:coins}}Assets and stablecoins</h3><p>Anyone can issue an asset on Stellar, and stablecoins such as Circle's USDC and EURC are issued on it directly. Accounts opt in to hold an asset with a trustline.</p><p class="us"><b>In {{BRAND}} now</b> Payments in XLM and issued assets. Payouts to recipients without a trustline (claimable balances) and CSV payout batches are on the roadmap.</p></div>
+        <div class="stellar-item"><h3>{{icon:fingerprint}}Multisig at the protocol level</h3><p>Accounts can add up to 20 weighted signers alongside their own key, with three thresholds (low, medium, high). The network itself refuses under-signed transactions.</p><p class="us"><b>In {{BRAND}} now</b> The enforcement layer for every vault.</p></div>
+        <div class="stellar-item"><h3>{{icon:eye}}A public, verifiable ledger</h3><p>Every transaction and its result is public, so anyone can check what happened independently.</p><p class="us"><b>In {{BRAND}} now</b> Results confirmed from the chain. Indexing and reconciliation are on the roadmap.</p></div>
+        <div class="stellar-item"><h3>{{icon:wallet}}Wallets and applications</h3><p>A broad wallet ecosystem signs standard Stellar transactions, so teams keep the devices they trust.</p><p class="us"><b>In {{BRAND}} now</b> A non-exportable browser key on the approver's own device, plus Freighter and copy-and-paste signing for other wallets (real-wallet testing pending). Ledger is on the roadmap.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= DEVELOPERS ======================= -->
+  <section class="block" id="developers" aria-labelledby="dev-title">
+    <div class="wrap dev">
+      <div class="dev-copy">
+        <div class="head flush">
+          <span class="eyebrow"><b>08</b> · Developers</span>
+          <h2 id="dev-title">Build on infrastructure, not complexity.</h2>
+          <p>One call creates a payment proposal: the control plane validates it, builds the transaction, explains it and opens a signing round for your approvers. Today our console makes this call; API keys for your own systems are on the roadmap.</p>
+        </div>
+        <ul>
+          <li>{{icon:layers}}<span>One versioned API: the same one our console and signing page use.</span></li>
+          <li>{{icon:check}}<span>Every payment proposal carries an idempotency key, so a retried request returns the original proposal instead of creating a second payment.</span></li>
+          <li>{{icon:file-search}}<span>Try the decoder behind every explanation in the public <a class="link-arrow" href="{{EXPLAINER_URL}}">Transaction Explainer {{icon:arrow-up-right}}</a>. We plan to publish its source under Apache-2.0.</span></li>
+        </ul>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contact the team {{icon:arrow-right}}</a>
+          <a class="btn" href="{{HOW_URL}}">How it works {{icon:arrow-up-right}}</a>
+        </div>
+        <p class="placeholder-note">Preview of API v1 as our console uses it. API keys and public documentation are not available yet.</p>
+      </div>
+      <div class="code">
+        <div class="code-bar"><span>POST /v1/orgs/:orgId/proposals</span><button class="copy-btn" type="button" data-copy="code-request" aria-label="Copy the request">Copy request</button><span class="sr" role="status" id="copy-status"></span></div>
+<pre id="code-sample" tabindex="0" role="region" aria-label="Example API request and response"><code id="code-request"><span class="c"># Request shape of API v1 (testnet).</span>
+<span class="c"># Our console makes this call today;</span>
+<span class="c"># Server API keys are on the roadmap.</span>
+curl -X POST "$API/v1/orgs/$ORG/proposals" \
+  -H <span class="s">'content-type: application/json'</span> \
+  -H <span class="s">"idempotency-key: $(uuidgen)"</span> \
+  -d <span class="s">'{
+    "walletId": "8f0c2d1e-…",
+    "destination": "GCK2…W5F4",
+    "asset": { "code": "XLM" },
+    "amount": "250",
+    "memo": "Invoice 1042"
+  }'</span></code>
+
+<code><span class="c"># 201 Created</span>
+{
+  <span class="k">"proposalId"</span>: <span class="s">"3e91…"</span>,
+  <span class="k">"state"</span>: <span class="o">"SIGNING"</span>,
+  <span class="k">"roundId"</span>: <span class="s">"b7a0…"</span>,
+  <span class="k">"explanationHash"</span>: <span class="s">"f748…3943"</span>,
+  <span class="k">"explanation"</span>: { <span class="c">… plain language, from the bytes …</span> }
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= FAQ ======================= -->
+  <!-- Native <details>: no script, keyboard-accessible, no motion. Built facts only; no price. -->
+  <section class="block" id="faq" aria-labelledby="faq-title">
+    <div class="wrap faq">
+      <div class="head flush">
+        <span class="eyebrow"><b>09</b> · FAQ</span>
+        <h2 id="faq-title">Questions a careful team would ask.</h2>
+        <p>Plain answers about what {{BRAND}} can and can't do today.</p>
+        <a class="link-arrow" href="security.html">Security model and known limits {{icon:arrow-right}}</a>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary><span>Can you move our funds?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>No. Our service holds no key that can sign for your vault. A vault can pay only if the keys inside our software stay below every threshold, so every payment also needs an approval from an independent device, and the Stellar network refuses any payment without enough signatures.</p></div>
+        </details>
+        <details>
+          <summary><span>What happens to our vault if you disappear?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>It stays a standard Stellar multisig account with no key of ours on it, so it keeps working with any Stellar tool that can collect signatures for a multisig account. Before a vault can pay, the rules checker confirms that the keys you hold outside our software can still reach every threshold together, even if every key created on our signing page is lost (rule C11). It also requires a cold-backup key your team marks as hardware, and checks that losing any one key still leaves enough weight to change signers. Keys created on our signing page can't be exported, so plan to replace them.</p></div>
+        </details>
+        <details>
+          <summary><span>Has it been security-reviewed?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Not yet. {{BRAND}} is a testnet preview, and the service refuses to run on any network but Stellar's test network. Mainnet waits for an independent security review. Our <a href="security.html">Security page</a> lists what holds today and the known limits.</p></div>
+        </details>
+        <details>
+          <summary><span>Which wallets can approvers use?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Today, a key created on our signing page and kept in the approver's browser, which the browser won't let anyone export. The signing page also supports Freighter, and other wallets by copy and paste; testing with real wallets is pending. Ledger hardware signing is on the roadmap.</p></div>
+        </details>
+        <details>
+          <summary><span>How is this different from a signing app or a custodian?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>A signing app helps you collect signatures. {{BRAND}} runs the approval around them: who may propose, who must approve, a plain-language explanation each approver's device checks before signing, and a tamper-evident record of who approved what. A custodian holds keys for you; we hold no key that can move your funds.</p></div>
+        </details>
+        <details>
+          <summary><span>What does &lsquo;testnet preview&rsquo; mean?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Everything runs on Stellar's test network with test funds; no real money moves. <a href="#pilot">What a pilot looks like</a>.</p></div>
+        </details>
+        <details>
+          <summary><span>Who is behind it?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Jay, an independent founder in Chile. <a href="#team">More about who's building this</a>.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= WHO'S BUILDING THIS ======================= -->
+  <!-- No surname, city, team size, legal form or funding: none is decided or confirmed (decisions Q5, Q6). -->
+  <section class="block" id="team" aria-labelledby="team-title">
+    <div class="wrap team">
+      <div class="head flush">
+        <span class="eyebrow"><b>10</b> · About</span>
+        <h2 id="team-title">Who's building this.</h2>
+        <p>Jay, an independent founder in Chile, is building {{BRAND}} under the Quorelia name. It is early, and we say so.</p>
+      </div>
+      <dl class="team-facts">
+        <div><dt>Stage</dt><dd>Early: testnet only, no security review yet</dd></div>
+        <div><dt>Independence</dt><dd>Not part of the Stellar Development Foundation</dd></div>
+        <div><dt>Contact</dt><dd><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">jay@quorelia.org</a>, straight to Jay</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ======================= FINAL CTA ======================= -->
+  <section class="final" aria-labelledby="final-title">
+    <div class="wrap">
+      <span class="eyebrow">Testnet preview</span>
+      <h2 id="final-title">See a payment through, start to finish.</h2>
+      <p>Propose a payment, read what it does, approve it on two devices and verify the audit chain, all simulated in your browser.</p>
+      <div class="cta-row center">
+        <a class="btn btn-signal" href="{{DEMO_URL}}">Open the demo {{icon:arrow-up-right}}</a>
+        <a class="btn" href="{{CONTACT_HREF}}?subject=Testnet%20pilot&amp;body=Company%3A%0D%0AWhat%20you%20pay%20on%20Stellar%20(assets%2C%20payouts%20a%20month)%3A%0D%0AWho%20prepares%20and%20who%20approves%20today%3A%0D%0ATools%20you%20use%20now%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Talk to us about a testnet pilot</a>
+      </div>
+      {{CONTACT_NOTE}}
+    </div>
+  </section>
+</main>
+
+<footer class="foot" id="contact">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#top" aria-label="{{BRAND_LABEL}}, home">{{MARK}}{{BRAND_LOCKUP}}</a>
+        {{MOTTO}}
+        <p>A non-custodial control plane for teams moving digital assets on Stellar. Testnet preview.</p>
+        {{CONTACT_LINE}}
+      </div>
+      <div><h2>Product</h2><ul><li><a href="#product">Product screens</a></li><li><a href="#who-for">Who it's for</a></li><li><a href="#pilot">Pilot</a></li><li><a href="#faq">FAQ</a></li></ul></div>
+      <div><h2>Trust</h2><ul><li><a href="security.html">Security</a></li><li><a href="#limits">What we can't do</a></li><li><a href="#architecture">Architecture</a></li><li><a href="#team">Who's building this</a></li></ul></div>
+      <div><h2>Developers</h2><ul><li><a href="#developers">API preview</a></li><li><a href="{{EXPLAINER_URL}}">Transaction Explainer</a></li><li><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contact the team</a></li></ul></div>
+      <div><h2>Demo</h2><ul><li><a href="{{DEMO_URL}}">Open the demo</a></li><li><a href="{{HOW_URL}}">How the demo works</a></li><li><a href="{{STELLAR_DOCS}}">Stellar docs</a></li></ul></div>
+    </div>
+    <div class="foot-base">
+      <span>{{BRAND}}{{BY_LINE}} · testnet preview, no real funds.</span>
+      <span>Built for the Stellar network. This is independent software, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.</span>
+      <p class="foot-privacy"><b>Privacy</b> No cookies, no analytics, nothing loaded from other sites. Our host keeps standard request logs.</p>
+      <p class="foot-lang">{{icon:languages}}<a href="es/" hreflang="es" lang="es">Español</a></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

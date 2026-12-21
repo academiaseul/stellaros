@@ -1,0 +1,25 @@
+{
+  "name": "@stellaros/spikes",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Testnet experiments that prove protocol behaviour the architecture depends on (architecture §15). Never run against mainnet.",
+  "scripts": {
+    "spike2": "tsx src/spike2-sequence-lanes.ts",
+    "e2e": "tsx src/e2e-vault.ts",
+    "e2e-api": "tsx src/e2e-api.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellaros/explainer": "0.1.0",
+    "@stellaros/kernel": "0.0.0",
+    "@stellaros/policy": "0.0.0",
+    "@stellaros/db": "0.0.0",
+    "@stellaros/chain-stellar": "0.0.0",
+    "@stellaros/api": "0.0.0"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

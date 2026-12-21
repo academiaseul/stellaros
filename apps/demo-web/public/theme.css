@@ -1,0 +1,66 @@
+/*
+ * Shared look for the public demo site: dark only, like the website, instrument-panel minimal.
+ * Layout concept: hairline-ruled panels on a deep ink ground, one ice-blue "signal" accent,
+ * monospace readouts for anything the network or a machine would print.
+ * Colours follow the website's tokens (apps/site/src/site.css); every text colour keeps at least
+ * 4.5:1 on every surface and tint below. A light skin exists only as an explicit opt-in.
+ */
+:root {
+  --bg: #05070b;          /* ground (site --ink-0) */
+  --panel: #0d1219;       /* raised surface (site --ink-2) */
+  --raise: #131a24;       /* hover / inset (site --ink-3) */
+  --line: #1f2733;        /* hairlines (solid; the site's --line is translucent and reads about the same on a panel) */
+  --ink: #e9edf3;         /* text (site --fg) */
+  --muted: #8a95a7;       /* secondary text (site --fg-3 is a touch darker and drops below 4.5:1 on tinted insets) */
+  --accent: #8fd6ff;      /* signal: the one colour that means "look here" (site --signal) */
+  --accent-ink: #03111b;  /* text on accent (site --signal-ink) */
+  --accent-soft: rgba(143, 214, 255, 0.10);
+  --ok: #72d6a3; --ok-bg: rgba(114, 214, 163, 0.10);
+  --danger: #ff8a7a; --danger-bg: rgba(255, 138, 122, 0.10);
+  --caution: #f1c46c; --caution-bg: rgba(241, 196, 108, 0.10);
+  --info-bg: var(--accent-soft);
+  --grid: rgba(143, 214, 255, 0.045);
+  --display: 'Sora', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --body: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --r: 6px;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f3f5f8; --panel: #ffffff; --raise: #eaeef3; --line: #d8dee6; --ink: #0b1017; --muted: #566173;
+  --accent: #0a6a9e; --accent-ink: #ffffff; --accent-soft: rgba(10, 106, 158, 0.08);
+  --ok: #17804a; --ok-bg: #e5f4ec; --danger: #b42318; --danger-bg: #fdecea; --caution: #8a5a00; --caution-bg: #fff4dc;
+  --grid: rgba(10, 106, 158, 0.05); color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 15px/1.6 var(--body); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+::selection { background: var(--accent); color: var(--accent-ink); }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.label { font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); font-size: 13px; }
+
+button, .btn { font: 500 14px/1 var(--body); padding: 10px 16px; border-radius: var(--r); border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; transition: border-color .15s, background .15s; }
+button:hover:not(:disabled), .btn:hover { border-color: var(--accent); }
+button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.primary:hover:not(:disabled), .btn.primary:hover { filter: brightness(1.08); }
+button.ghost { background: transparent; }
+button.small { padding: 6px 10px; font-size: 13px; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Site bar shared by the demo and the "How it works" page. */
+.sitebar { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; padding-block: 14px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-bottom: 1px solid var(--line); background: var(--bg); }
+.mark { display: inline-flex; align-items: center; gap: 10px; font: 600 16px/1 var(--display); letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
+.mark svg { flex: none; }
+/* Two-line brand lockup inside .mark, the same as the website's header. */
+.brand-text { display: grid; gap: 3px; }
+.brand-text small { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ver { font: 500 10.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 4px 6px; }
+.sitenav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.sitenav a { font: 500 13px/1 var(--mono); letter-spacing: 0.04em; color: var(--muted); text-decoration: none; padding: 8px 10px; border-radius: var(--r); }
+.sitenav a:hover { color: var(--ink); }
+.sitenav a[aria-current="page"] { color: var(--ink); background: var(--raise); }
