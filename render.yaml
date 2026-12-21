@@ -43,5 +43,9 @@ services:
       # PILOT_ALLOW_DECLARED_HARDWARE=1 for the internal smoke test only.
       - key: ALLOW_LOG_MAILER
         sync: false
+      # Turns signed webhooks on. Render makes the value up; it never appears in this file. It signs
+      # notifications only and is not a Stellar key.
+      - key: WEBHOOK_SIGNING_KEY
+        generateValue: true
       - key: PILOT_ALLOW_DECLARED_HARDWARE
         sync: false

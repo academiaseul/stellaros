@@ -11,6 +11,7 @@ import { KernelService, ServiceError, type Role } from './service.js';
 import { AuthError, type AuthService } from './auth.js';
 import { REGISTRATION_STEP_UP_MS, SIGNER_ROLES, type KeyRegistrationService, type RegistrationMethod } from './key-registration.js';
 import type { PlanMember, VaultSetupService } from './vault-setup.js';
+import type { WebhookService } from './webhooks.js';
 import { buildOpenApi, collectRoutes, type CollectedRoute } from './openapi.js';
 import { API_KEY_PREFIX, API_KEY_STEP_UP_MS, type ApiKeyScope, type ApiKeyService, type ApiKeyUse } from './api-keys.js';
 
@@ -35,6 +36,8 @@ export interface AppOptions {
   keyRegistration?: KeyRegistrationService;
   /** API keys for systems (developer API). Needs `auth`. */
   apiKeys?: ApiKeyService;
+  /** Signed webhooks (developer API). Needs `auth`. */
+  webhooks?: WebhookService;
   /** Called once the server is ready, with the routes the API reference is built from. */
   onRoutes?: (routes: CollectedRoute[]) => void;
 }
@@ -567,19 +570,22 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
   // ------------------------------------------------------------------------------------------
   // API keys for systems. Managed from the console only: a session cookie from the console origin,
   // never a Bearer token of any kind, so a key can never create, list or revoke keys.
+  /**
+   * A console session and nothing else: the session cookie, from the console origin for writes,
+   * never a Bearer token of any kind. For what is managed from the console only (API keys, webhooks).
+   */
+  const consoleSession = async (req: FastifyRequest, stepUpWithinMs?: number): Promise<string> => {
+    noApiKey(req);
+    if (req.headers.authorization !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'this is managed from a console session only');
+    const dev = devPerson(req);
+    if (dev) return dev;
+    const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+    if (!opts.auth || !cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
+    if (req.method !== 'GET' && (!opts.consoleOrigin || req.headers.origin !== opts.consoleOrigin)) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+    return opts.auth.resolveSession(cookie, stepUpWithinMs === undefined ? {} : { stepUpWithinMs });
+  };
   if (opts.auth && opts.apiKeys) {
-    const auth = opts.auth;
     const keys = opts.apiKeys;
-    const consoleSession = async (req: FastifyRequest, stepUpWithinMs?: number): Promise<string> => {
-      noApiKey(req);
-      if (req.headers.authorization !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'API keys are managed from a console session only');
-      const dev = devPerson(req);
-      if (dev) return dev;
-      const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
-      if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
-      if (req.method !== 'GET' && (!opts.consoleOrigin || req.headers.origin !== opts.consoleOrigin)) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
-      return auth.resolveSession(cookie, stepUpWithinMs === undefined ? {} : { stepUpWithinMs });
-    };
     app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/api-keys', { schema: { params: { type: 'object', properties: { orgId: uuid } } } }, async (req) => keys.list(req.params.orgId, await consoleSession(req)));
     app.post<{ Params: { orgId: string }; Body: { name: string; scopes: ApiKeyScope[]; walletIds?: string[] } }>(
       '/v1/orgs/:orgId/api-keys',
@@ -606,6 +612,42 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       { schema: { params: { type: 'object', properties: { orgId: uuid, id: uuid } } } },
       async (req) => keys.revoke(req.params.orgId, await consoleSession(req), req.params.id),
     );
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Signed webhooks. Managed from the console only, like API keys: a key can never add an address
+  // that would then be told about every payment.
+  if (opts.auth && opts.webhooks) {
+    const hooks = opts.webhooks;
+    const org = { type: 'object', properties: { orgId: uuid } } as const;
+    const one = { type: 'object', properties: { orgId: uuid, id: uuid } } as const;
+    app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/webhooks', { schema: { params: org } }, async (req) => hooks.list(req.params.orgId, await consoleSession(req)));
+    app.post<{ Params: { orgId: string }; Body: { url: string; events?: string[] } }>(
+      '/v1/orgs/:orgId/webhooks',
+      {
+        schema: {
+          params: org,
+          body: {
+            type: 'object',
+            required: ['url'],
+            additionalProperties: false,
+            properties: { url: { type: 'string', minLength: 10, maxLength: 2000 }, events: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', maxLength: 40 } } },
+          },
+        },
+      },
+      // A sign-in less than 15 minutes old (STEP_UP_REQUIRED otherwise), as for an API key. Named
+      // fields only: nothing in the body can set the organisation or the person.
+      async (req, reply) => {
+        const actor = await consoleSession(req, hooks.stepUpMs);
+        const { url, events } = req.body;
+        return reply.status(201).send(await hooks.create({ orgId: req.params.orgId, actor, url, ...(events !== undefined ? { events } : {}) }));
+      },
+    );
+    app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/delete', { schema: { params: one } }, async (req) => hooks.remove(req.params.orgId, await consoleSession(req), req.params.id));
+    app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/test', { schema: { params: one } }, async (req, reply) =>
+      reply.status(202).send(await hooks.test(req.params.orgId, await consoleSession(req), req.params.id)),
+    );
+    app.get<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/deliveries', { schema: { params: one } }, async (req) => hooks.deliveries(req.params.orgId, await consoleSession(req), req.params.id));
   }
 
   return app;

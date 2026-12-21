@@ -12,6 +12,7 @@ import { KeyRegistrationService } from './key-registration.js';
 import { buildOpenApi, renderMarkdown, type CollectedRoute } from './openapi.js';
 import { KernelService } from './service.js';
 import { VaultSetupService } from './vault-setup.js';
+import { WebhookService } from './webhooks.js';
 
 export async function referenceRoutes(devAuth = false): Promise<CollectedRoute[]> {
   const db = await createPgliteDb();
@@ -28,6 +29,7 @@ export async function referenceRoutes(devAuth = false): Promise<CollectedRoute[]
     apiKeys: new ApiKeyService(db, service),
     keyRegistration: new KeyRegistrationService(db, service, mailer, { log: () => {} }),
     vaultSetup: new VaultSetupService(db, chain, service),
+    webhooks: new WebhookService(db, service, { signingKey: 'reference-only-'.repeat(3), transport: async () => ({ status: 204 }) }),
     onRoutes: (r) => routes.push(...r),
   });
   await app.ready();

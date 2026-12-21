@@ -680,7 +680,7 @@ export class KernelService {
       if (cur?.state !== 'open') throw err('ROUND_NOT_OPEN', 409, `round is ${cur?.state ?? 'gone'}`);
       const added = await t.query('INSERT INTO signatures (round_id, public_key, signature, person_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING public_key', [input.roundId, input.publicKey, input.signature, input.actor]);
       // The same key signing again changes nothing and is not recorded twice.
-      if (added.rows.length) await this.audit(t, r.org_id, 'signature.added', `round:${input.roundId}`, `person:${input.actor}`, { publicKey: input.publicKey, txHash: r.tx_hash });
+      if (added.rows.length) await this.audit(t, r.org_id, 'signature.added', `round:${input.roundId}`, `person:${input.actor}`, { proposalId: r.proposal_id, publicKey: input.publicKey, txHash: r.tx_hash });
     });
 
     // Try to assemble with everything collected so far (dry run on a fresh copy).
