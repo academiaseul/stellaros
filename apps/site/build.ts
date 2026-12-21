@@ -35,11 +35,11 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const OUT = here('./dist');
 const require = createRequire(import.meta.url);
 
-const BRAND = process.env.SITE_BRAND ?? 'Treasury Console';
+const BRAND = process.env.SITE_BRAND ?? 'StellarOS';
 const SITE_URL = process.env.SITE_URL ?? 'https://stellaros.org/';
 const ALSO_AT = (process.env.SITE_ALSO_AT ?? 'https://treasury-console-demo.vercel.app/').split(',').map((u) => u.trim()).filter(Boolean);
 const CONTACT = process.env.SITE_CONTACT ?? 'mailto:jay@quorelia.org';
-const ENDORSER = process.env.SITE_ENDORSER ?? 'Quorelia'; // "Treasury Console, powered by Quorelia" (founder, 2026-10-18)
+const ENDORSER = process.env.SITE_ENDORSER ?? ''; // "Treasury Console, powered by Quorelia" (founder, 2026-10-18)
 const MOTTO = process.env.SITE_MOTTO ?? 'Decide together. Sign apart.';
 const MOTTO_ES = process.env.SITE_MOTTO_ES ?? 'Decidir juntos. Firmar por separado.';
 // The site is the main website; the demo lives inside it under demo/ (see assemble.ts).
@@ -62,7 +62,7 @@ const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 /** The mark: three keys of a quorum, two lit. A vault moves only when enough of its signers agree. */
 /** The quorum mark: two lit stars joined (the signatures that agreed) and one open ring (a signer not
  * needed), 2 of 3. Lines stop short of each star: every signer is on its own device. */
-const MARK = `<svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#1b2331"/><rect x="1.5" y="1.5" width="61" height="61" rx="13.5" fill="#0d1219"/><path d="M27.38 22.4 18.58 37.64" stroke="#4fb8f5" stroke-width="6"/><path d="M36.62 22.4 44.54 36.11M23.2 45.64h15.84" stroke="#44556c" stroke-width="6"/><circle cx="32" cy="14.4" r="7.04" fill="#8fd6ff"/><circle cx="13.96" cy="45.64" r="7.04" fill="#8fd6ff"/><circle cx="50.04" cy="45.64" r="5.8" fill="none" stroke="#7d889a" stroke-width="6"/></svg>`;
+const MARK = '<img class="brand-mark" src="{{ROOT}}img/stellaros-mark.png" width="36" height="36" alt="">';
 
 /** Inline a Lucide icon (lucide-static, ISC licence) as decorative SVG. */
 const lucideDir = join(dirname(require.resolve('lucide-static/package.json')), 'icons');
@@ -97,7 +97,7 @@ for (const f of ['og.png', 'og-es.png']) {
     console.warn(`no public/${f} yet (run og.ts)`);
   }
 }
-writeFileSync(join(OUT, 'favicon.svg'), MARK.replace('class="brand-mark" ', 'xmlns="http://www.w3.org/2000/svg" ').replace(' aria-hidden="true" focusable="false"', ''));
+copyFileSync(here('./public/img/favicon-64.png'), join(OUT, 'favicon.png')); // the logo's star, cropped from the logo as it is
 
 // Fonts (OFL, self-hosted so the CSP stays 'self'-only).
 // Newsreader is the hero headline's serif; its italic sets the second sentence.
@@ -162,8 +162,8 @@ const page = (src: string, lang: Lang = 'en', extra: Record<string, string> = {}
       '{{ALTERNATES}}',
       [['en', base], ['es', `/es${base}`], ['x-default', base]].map(([hl, path]) => `<link rel="alternate" hreflang="${hl}" href="${escape(SITE_URL + path!.slice(1))}">`).join('\n'),
     )
-    .replaceAll('{{ROOT}}', root)
     .replaceAll('{{MARK}}', MARK)
+    .replaceAll('{{ROOT}}', root)
     .replace('{{PRODUCT_HEADING}}', words.productHeading)
     .replaceAll('{{BRAND_LOCKUP}}', `<span class="brand-text"><span>${escape(BRAND)}</span>${ENDORSER ? `<small>powered by ${escape(ENDORSER)}</small>` : ''}</span>`)
     .replaceAll('{{BRAND_LABEL}}', escape(ENDORSER ? `${BRAND}, powered by ${ENDORSER}` : BRAND))
