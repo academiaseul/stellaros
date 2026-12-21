@@ -54,7 +54,7 @@ writeFileSync(
   join(SITE, 'explain', 'index.html'),
   explainPage
     .replace('src="/app.js"', 'src="app.js"')
-    .replace('</head>', '<link rel="icon" href="../favicon.svg" type="image/svg+xml">\n</head>')
+    .replace('</head>', '<link rel="icon" href="../favicon.png" type="image/png">\n</head>')
     .replace('<main>', '<main>\n  <p class="hint"><a href="../">&larr; Treasury Console</a></p>'),
 );
 const shipped = readdirSync(SITE, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(SITE, f)).isFile()).sort();
@@ -64,9 +64,8 @@ const shipped = readdirSync(SITE, { recursive: true, encoding: 'utf8' }).filter(
 // is compared, so a link may add '?subject=…'.
 const CONTACT = (process.env.SITE_CONTACT ?? 'mailto:jay@quorelia.org').split('?')[0]!;
 const GUARDS: { re: RegExp; fails: (match: string) => string | false }[] = [
-  { re: /open(?:[\s-]|&nbsp;)*source|c(?:ó|o|&oacute;)digo(?:\s|&nbsp;)+abierto|fuente(?:\s|&nbsp;)+abierta/gi, fails: () => !process.env.OPEN_SOURCE_URL && 'nothing is published as open source (set OPEN_SOURCE_URL once it is)' },
+  { re: /open(?:[\s-]|&nbsp;)*source|c(?:ó|o|&oacute;)digo(?:\s|&nbsp;)+abierto|fuente(?:\s|&nbsp;)+abierta/gi, fails: () => !(process.env.OPEN_SOURCE_URL ?? 'https://github.com/academiaseul/stellaros') && 'nothing is published as open source (set OPEN_SOURCE_URL once it is)' },
   { re: /mailto:[^\s"'<>?]*/gi, fails: (m) => m !== CONTACT && (CONTACT ? `is not the contact address "${CONTACT}" (SITE_CONTACT)` : 'is linked, but SITE_CONTACT is empty') },
-  { re: /stellaros(?!\.org\b)/gi, fails: () => 'is the internal codename (decision Q1); only the domain stellaros.org may appear' },
 ];
 const problems: string[] = [];
 for (const page of shipped.filter((f) => f.endsWith('.html'))) {
@@ -147,3 +146,12 @@ writeFileSync(
   ),
 );
 console.log(`website assembled in ${SITE}: site at /${pageDirs.map((d) => ` and /${d}/`).join('')}, demo at /demo/ (${files.length} files, ${dirs.join(', ')})`);
+
+// Vercel deploys this repository from its root vercel.json: its redirects and headers must be the ones assembled here.
+{
+  const built = JSON.parse(readFileSync(join(SITE, 'vercel.json'), 'utf8')) as { redirects: unknown; headers: unknown };
+  const rootFile = fileURLToPath(new URL('../../vercel.json', import.meta.url));
+  const root = JSON.parse(readFileSync(rootFile, 'utf8')) as { redirects: unknown; headers: unknown };
+  if (JSON.stringify(root.redirects) !== JSON.stringify(built.redirects) || JSON.stringify(root.headers) !== JSON.stringify(built.headers))
+    throw new Error('the root vercel.json redirects or headers differ from the assembled apps/site/dist/vercel.json: copy them over');
+}

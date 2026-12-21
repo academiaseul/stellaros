@@ -875,3 +875,70 @@ if (dust && hero) {
   fine.addEventListener('change', recheck);
   still.addEventListener('change', recheck);
 }
+
+// Scroll sky: the hero's starlight carried down the page. A seeded field of faint dust on a fixed
+// canvas behind the sections, moving at a third of the page's speed, densest around Architecture.
+// With reduced motion or while the hero's animation is paused, it holds still.
+{
+  const heroDust = $<HTMLCanvasElement>('canvas.dust');
+  const sky = document.createElement('canvas');
+  sky.className = 'sky';
+  sky.setAttribute('aria-hidden', 'true');
+  document.body.prepend(sky);
+  const ctx = sky.getContext('2d');
+  const tones = heroDust
+    ? ['--dust-1', '--dust-2', '--dust-3'].map((v) => getComputedStyle(heroDust).getPropertyValue(v).trim().split(/\s+/).join(','))
+    : ['143,214,255', '79,184,245', '255,230,191'];
+  const RATE = 0.33; // the sky moves at this share of the page's speed
+  type Star = { x: number; y: number; r: number; a: number; t: number };
+  let stars: Star[] = [];
+  let span = 0; // the sky's height in CSS px
+  let frame = 0;
+  const still = () => reduced() || !!plane?.classList.contains('held');
+  const layout = () => {
+    const doc = document.documentElement.scrollHeight;
+    span = innerHeight + (doc - innerHeight) * RATE;
+    const arch = $<HTMLElement>('#architecture');
+    const archMid = arch ? (arch.offsetTop + arch.offsetHeight / 2) * RATE : span / 2;
+    let seed = 0x5eed;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    const count = Math.round((innerWidth * span) / 2600);
+    stars = [];
+    for (let i = 0; i < count; i++) {
+      const y = rand() * span;
+      // Densest around Architecture: keep each star with a chance that grows near it.
+      const near = Math.exp(-(((y - archMid) / (innerHeight * 0.9)) ** 2));
+      if (rand() > 0.35 + 0.65 * near) continue;
+      stars.push({ x: rand() * innerWidth, y, r: rand() < 0.08 ? 1.4 : 0.7 + rand() * 0.5, a: 0.16 + rand() * 0.5 * (0.5 + near), t: Math.floor(rand() * 3) });
+    }
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    sky.width = Math.round(innerWidth * ratio);
+    sky.height = Math.round(innerHeight * ratio);
+    ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
+    draw();
+    sky.classList.add('drawn');
+  };
+  const draw = () => {
+    frame = 0;
+    if (!ctx) return;
+    const off = still() ? 0 : scrollY * RATE;
+    // Fade in below the hero so its own dust stays the star there.
+    const heroEnd = (hero?.offsetHeight ?? innerHeight) - scrollY;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const s of stars) {
+      const y = s.y - off;
+      if (y < -2 || y > innerHeight + 2) continue;
+      const fade = Math.min(1, Math.max(0, (y - heroEnd) / 240));
+      if (!fade) continue;
+      ctx.fillStyle = `rgba(${tones[s.t]},${(s.a * fade).toFixed(3)})`;
+      ctx.fillRect(s.x, y, s.r, s.r);
+    }
+  };
+  const later = () => { if (!frame) frame = requestAnimationFrame(draw); };
+  addEventListener('scroll', later, { passive: true });
+  let resize = 0;
+  addEventListener('resize', () => { clearTimeout(resize); resize = window.setTimeout(layout, 150); });
+  motion?.addEventListener('click', later);
+  addEventListener('load', layout);
+  layout();
+}

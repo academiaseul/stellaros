@@ -52,9 +52,9 @@ expect('frame-ancestors', ["'none'"]);
 expect('base-uri', ["'none'"]);
 expect('form-action', ["'none'"]);
 if (/unsafe-eval|unsafe-hashes/.test(csp)) fail('CSP allows eval');
-// Vercel serves the headers of the repository's root vercel.json: its policy must be the one built here.
-const rootCsp = (JSON.parse(readFileSync('../../vercel.json', 'utf8')) as typeof cfg).headers.find((h) => h.source === '/(.*)')?.headers.find((h) => h.key === 'Content-Security-Policy')?.value;
-if (rootCsp !== csp) fail(`the root vercel.json's Content-Security-Policy differs from the built one: "${rootCsp}"`);
+// Vercel serves the headers of the repository's root vercel.json (the whole website, Explainer at /explain/): its policy there must be the one built here.
+const rootCsp = (JSON.parse(readFileSync('../../vercel.json', 'utf8')) as typeof cfg).headers.find((h) => h.source === '/explain/(.*)')?.headers.find((h) => h.key === 'Content-Security-Policy')?.value;
+if (rootCsp !== csp) fail(`the root vercel.json's /explain/ Content-Security-Policy differs from the built one: "${rootCsp}"`);
 for (const key of ['X-Content-Type-Options', 'Referrer-Policy']) if (!headers.some((h) => h.key === key)) fail(`header ${key} is missing`);
 
 // 3. No secret keys in anything published.
