@@ -1,7 +1,7 @@
 {
-  "name": "stellaros-explainer",
+  "name": "stellaros",
   "private": true,
-  "description": "StellarOS Explainer: read exactly what a Stellar transaction does before you sign it. Independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.",
+  "description": "StellarOS: open-source, non-custodial treasury and payment infrastructure for teams on Stellar, with Treasury Console as its reference application. Independent project, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -9,7 +9,8 @@
   },
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "spikes"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -21,10 +22,10 @@
     "check:static": "npm run check:static -w @stellaros/explain-web"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
-    "fast-check": "4.10.2",
+    "@types/node": "26.6.11",
+    "fast-check": "4.11.0",
     "typescript": "5.9.3",
-    "vitest": "5.0.3",
+    "vitest": "5.1.2",
     "tsx": "4.23.15"
   }
 }

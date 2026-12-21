@@ -6,6 +6,33 @@
 
 **Live:** https://stellaros.org · no sign-up, no wallet, works on a phone.
 
+## The whole project: open-source treasury infrastructure on Stellar
+
+StellarOS is non-custodial treasury and payment infrastructure for teams that move stablecoins on Stellar. A team proposes a payment, the Explainer says exactly what the transaction does, approvers sign **on their own devices**, the network enforces the vault's signing thresholds, and every step lands in a hash-chained audit log. **StellarOS never holds a key that can move customer funds.**
+
+**Treasury Console** is the reference application built on it. Try the whole flow in your browser: **[the Treasury Console demo](https://treasury-console-demo.vercel.app/demo/)** (a simulated network; nothing leaves your browser).
+
+| Part | What it does |
+| --- | --- |
+| `packages/explainer` | Transaction bytes → plain-language explanation and warnings (golden corpus) |
+| `packages/lookup`, `packages/cli` | Hash and account lookups cross-checked between two servers; price guard; the `stellaros-explain` command |
+| `packages/policy` | Vault signer-setup rules C0–C11 and the compiler, property-tested against brute force |
+| `packages/kernel` | Payment proposal state machine, signature assembly, sequence lanes, SEP-53 messages |
+| `packages/chain-stellar` | Stellar RPC access, cross-checked reads that fail closed, and a fake chain for tests |
+| `packages/db`, `packages/audit` | Postgres schema and migrations (PGlite in tests); hash-chained audit log and its independent verifier |
+| `packages/money` | Exact amounts: bigint and decimal strings, never floats |
+| `apps/api`, `apps/console` | The API (magic-link sign-in, sessions, signing tickets, vault setup) and the console it serves |
+| `apps/signer` | The separate signing page: re-decodes and explains the bytes in the browser, then signs |
+| `apps/demo-web`, `apps/site` | The in-browser demo and the Treasury Console website |
+| `apps/explain-web` | This page |
+
+Architecture, trust invariants and decision records: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Testnet experiments: [docs/spikes](docs/spikes). Security: [SECURITY.md](SECURITY.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Running the API: [apps/api/.env.example](apps/api/.env.example).
+
+**Status: testnet only.** The server refuses mainnet until an independent security review is done and the fee-payer key is in a hardware-backed key service. Ledger signing and a second-person check of new keys are not built yet. Do not use it with real funds.
+
+**What is new and what existed before.** Treasury Console, the payment engine, the API, the console, the signing page, the demo and the website were built before both hackathons, in a private repository, and were published here as one snapshot in December 2026 under Apache-2.0; their earlier history stays private. The hackathon work is listed in "Build Your Bridge hackathon" and "Stellar Hacks: Full Orbit" below.
+
+
 Paste a transaction (its XDR), a `web+stellar:tx` link or a transaction hash. The Explainer turns it into plain sentences: who pays whom, how much of which asset, which signer changes it makes, which threshold each part needs, and what could go wrong. Anything it cannot fully explain is marked, so you know not to sign blind.
 
 The website version runs entirely in your browser. There is no login and no wallet connection. It never signs, submits or stores anything, and it sends your transaction nowhere. The page goes online in these cases only, each one your choice: when you paste a transaction hash, it fetches that transaction from two public servers; when you paste an account ID, it reads that account from the same two servers; when you click **Check the accounts**, it reads the accounts the transaction touches; when you click **Show US dollar values**, it reads prices for mainnet amounts from two price oracles, sending only which assets to price (the priced assets with an amount, and both assets of an offer or a path payment); and the link **Explain a transaction recorded on testnet a few seconds ago** asks one testnet server for a recent hash, then looks it up like any other. Each is described below, with what the servers see.

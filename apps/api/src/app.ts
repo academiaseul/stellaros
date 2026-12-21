@@ -1,0 +1,466 @@
+/**
+ * HTTP API v1 (architecture §12). Thin: authenticate, validate shape, call KernelService, map errors.
+ *
+ * Authentication: SSO/OIDC is not built yet. In development only, the caller is identified by the
+ * `x-dev-person` header. buildApp refuses `devAuth` when NODE_ENV=production.
+ */
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { KernelService, ServiceError, type Role } from './service.js';
+import { AuthError, type AuthService } from './auth.js';
+import { REGISTRATION_STEP_UP_MS, SIGNER_ROLES, type KeyRegistrationService, type RegistrationMethod } from './key-registration.js';
+import type { PlanMember, VaultSetupService } from './vault-setup.js';
+
+export interface AppOptions {
+  devAuth: boolean;
+  logger?: boolean;
+  /** Browser origins allowed to call the API (e.g. the signing origin). Exact match only. */
+  corsOrigins?: string[];
+  /** Magic-link sessions and signing tickets (ADR 019). Without it only dev auth works. */
+  auth?: AuthService;
+  /** Origin of the console; cookie-authenticated writes must come from it (CSRF defence). */
+  consoleOrigin?: string;
+  /** Mark the session cookie Secure (true everywhere except local http development). True also sends HSTS. */
+  cookieSecure?: boolean;
+  /** Built console (apps/console/dist) to serve at / on the same origin. */
+  consoleDir?: string;
+  /** Origin of the separate signing page, linked from the console. */
+  signerOrigin?: string;
+  /** Create-vault flow (architecture §7.2). */
+  vaultSetup?: VaultSetupService;
+  /** Production signing-key registration with one-time links (ADR 023). Needs `auth`. */
+  keyRegistration?: KeyRegistrationService;
+}
+
+const SESSION_COOKIE = 'sos_session';
+function readCookie(header: string | undefined, name: string): string | undefined {
+  for (const part of (header ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return undefined;
+}
+
+const uuid = { type: 'string', pattern: '^[0-9a-f-]{36}$' } as const;
+const gkey = { type: 'string', pattern: '^G[A-Z2-7]{55}$' } as const;
+const amount = { type: 'string', pattern: '^(0|[1-9][0-9]*)(\\.[0-9]+)?$' } as const;
+
+export function buildApp(service: KernelService, opts: AppOptions): FastifyInstance {
+  if (opts.devAuth && process.env.NODE_ENV === 'production') throw new Error('development authentication cannot run in production');
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 256 * 1024 });
+
+  // Treat an empty JSON body as {} (clients often POST without a body); reject malformed JSON with 400.
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const text = typeof body === 'string' ? body.trim() : '';
+    if (!text) return done(null, {});
+    try {
+      done(null, JSON.parse(text));
+    } catch {
+      done(Object.assign(new Error('request body is not valid JSON'), { statusCode: 400 }), undefined);
+    }
+  });
+
+  const allowed = new Set(opts.corsOrigins ?? []);
+  app.addHook('onRequest', async (req, reply) => {
+    const origin = req.headers.origin;
+    if (typeof origin === 'string' && allowed.has(origin)) {
+      reply.header('Access-Control-Allow-Origin', origin);
+      reply.header('Vary', 'Origin');
+      reply.header('Access-Control-Allow-Headers', 'content-type, authorization, x-dev-person, idempotency-key');
+      reply.header('Access-Control-Allow-Methods', 'GET, POST');
+      reply.header('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') return reply.status(typeof origin === 'string' && allowed.has(origin) ? 204 : 403).send();
+  });
+
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    // Production is https only: browsers that have seen the site once never try plain http again.
+    if (opts.cookieSecure === true) reply.header('Strict-Transport-Security', 'max-age=31536000');
+  });
+
+  const devPerson = (req: FastifyRequest): string | undefined => {
+    const dev = req.headers['x-dev-person'];
+    return opts.devAuth && typeof dev === 'string' && /^[0-9a-f-]{36}$/.test(dev) ? dev : undefined;
+  };
+  /** The signing ticket the request authenticates with, if any (the dev header takes precedence). */
+  const ticketOf = (req: FastifyRequest): string | undefined => {
+    const authz = req.headers.authorization;
+    return opts.auth && !devPerson(req) && typeof authz === 'string' && authz.startsWith('Bearer ') ? authz.slice(7).trim() : undefined;
+  };
+  /**
+   * Who is calling? In order: development header (dev only) → signing ticket (only for its own
+   * round's endpoints) → session cookie (console). Cookie-authenticated writes must come from the
+   * console origin, so another site cannot ride the cookie (CSRF).
+   */
+  const actor = async (req: FastifyRequest, scope: { roundId?: string; stepUpWithinMs?: number } = {}): Promise<string> => {
+    const dev = devPerson(req);
+    if (dev) return dev;
+    const ticket = ticketOf(req);
+    if (opts.auth && ticket !== undefined) {
+      if (!scope.roundId) throw new ServiceError('TICKET_SCOPE', 403, 'signing tickets only work on their own round');
+      return opts.auth.resolveTicket(ticket, scope.roundId);
+    }
+    const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+    if (opts.auth && cookie) {
+      if (req.method !== 'GET' && opts.consoleOrigin && req.headers.origin !== opts.consoleOrigin)
+        throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+      return opts.auth.resolveSession(cookie, scope.stepUpWithinMs === undefined ? {} : { stepUpWithinMs: scope.stepUpWithinMs });
+    }
+    throw new ServiceError('UNAUTHENTICATED', 401, 'authentication required');
+  };
+  /**
+   * A write on a round (sign, reject). Made with a signing ticket, it uses the ticket up: one write
+   * per ticket (AuthService.writeWithTicket). Otherwise the caller is identified as for any route.
+   */
+  const roundWrite = async <T>(req: FastifyRequest, roundId: string, write: (personId: string) => Promise<T>): Promise<T> => {
+    const ticket = ticketOf(req);
+    if (opts.auth && ticket !== undefined) return opts.auth.writeWithTicket(ticket, roundId, write);
+    return write(await actor(req, { roundId }));
+  };
+  const sessionCookie = (value: string, maxAgeSeconds: number) =>
+    `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${opts.cookieSecure === false ? '' : '; Secure'}`;
+
+  app.setErrorHandler((error, _req, reply) => {
+    if (error instanceof ServiceError) return reply.status(error.status).send({ error: { code: error.code, message: error.message } });
+    if (error instanceof AuthError) return reply.status(error.code === 'STEP_UP_REQUIRED' ? 403 : 401).send({ error: { code: error.code, message: error.message } });
+    const e = error as { validation?: unknown; statusCode?: number; message: string };
+    if (e.validation) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: e.message } });
+    if (e.statusCode && e.statusCode < 500) return reply.status(e.statusCode).send({ error: { code: 'BAD_REQUEST', message: e.message } });
+    app.log.error(error);
+    return reply.status(500).send({ error: { code: 'INTERNAL', message: 'internal error' } });
+  });
+
+  // Preflight route so OPTIONS requests reach the CORS hook above (which answers them).
+  app.options('/*', async (_req, reply) => reply.status(403).send());
+
+  // ------------------------------------------------------------------------------------------
+  // Console (same origin as the API, so the session cookie stays HttpOnly + SameSite=Strict).
+  if (opts.consoleDir && existsSync(join(opts.consoleDir, 'index.html'))) {
+    const dir = opts.consoleDir;
+    const csp = ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "connect-src 'self'", "img-src 'self'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+    const page = () => readFileSync(join(dir, 'index.html'), 'utf8').replace('{{SIGNER_ORIGIN}}', opts.signerOrigin ?? '');
+    const html = async (_req: FastifyRequest, reply: import('fastify').FastifyReply) =>
+      reply.header('Content-Security-Policy', csp).header('Referrer-Policy', 'no-referrer').header('X-Frame-Options', 'DENY').type('text/html; charset=utf-8').send(page());
+    app.get('/', html);
+    app.get('/login', html);
+    app.get('/app.js', async (_req, reply) => reply.header('Content-Security-Policy', csp).type('text/javascript; charset=utf-8').send(readFileSync(join(dir, 'app.js'))));
+  }
+
+  app.get('/healthz', async () => ({ ok: true }));
+
+  // ------------------------------------------------------------------------------------------
+  // Login (ADR 019)
+  if (opts.auth) {
+    const auth = opts.auth;
+    app.post<{ Body: { email: string } }>(
+      '/v1/auth/magic-link',
+      { schema: { body: { type: 'object', required: ['email'], properties: { email: { type: 'string', minLength: 3, maxLength: 254 } } } } },
+      async (req, reply) => {
+        // Not awaited: the lookup and the email run in the background, so the answer and its timing
+        // are the same whether or not the address is registered (no account enumeration), and a mail
+        // provider error never reaches the caller.
+        void auth.requestLink(req.body.email);
+        return reply.status(202).send({ status: 'If that address belongs to a member, a sign-in link is on its way.' });
+      },
+    );
+
+    app.post<{ Body: { token: string } }>(
+      '/v1/auth/verify',
+      { schema: { body: { type: 'object', required: ['token'], properties: { token: { type: 'string', minLength: 20, maxLength: 100 } } } } },
+      async (req, reply) => {
+        if (opts.consoleOrigin && req.headers.origin !== opts.consoleOrigin) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+        const s = await auth.verifyLink(req.body.token);
+        reply.header('Set-Cookie', sessionCookie(s.sessionToken, 12 * 3600));
+        return { personId: s.personId, expiresAt: s.expiresAt };
+      },
+    );
+
+    app.post('/v1/auth/logout', async (req, reply) => {
+      const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+      if (cookie) await auth.revokeSession(cookie);
+      reply.header('Set-Cookie', sessionCookie('', 0));
+      return { ok: true };
+    });
+
+    /**
+     * Console → signing origin hand-off: a 15-minute ticket for one round, for the signed-in person,
+     * tied to this session (logging out kills it). Only owners, admins and approvers get one.
+     */
+    app.post<{ Params: { id: string } }>('/v1/rounds/:id/ticket', async (req) => {
+      const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+      if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
+      if (opts.consoleOrigin && req.headers.origin !== opts.consoleOrigin) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+      const personId = await auth.resolveSession(cookie);
+      await service.requireRoundSigner(personId, req.params.id);
+      return auth.issueSigningTicket(personId, req.params.id, cookie);
+    });
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Signing-key registration (ADR 023): the console asks for a one-time link; the signing page uses it.
+  if (opts.auth && opts.keyRegistration) {
+    const auth = opts.auth;
+    const kr = opts.keyRegistration;
+    /**
+     * Console only: the session cookie, from the console origin, after a sign-in less than 15
+     * minutes old (STEP_UP_REQUIRED otherwise; the console then sends a fresh sign-in link). No
+     * Bearer token (no ticket of any kind) and no development header can ask for a link.
+     */
+    app.post<{ Params: { orgId: string } }>('/v1/orgs/:orgId/key-registration/ticket', { schema: { params: { type: 'object', properties: { orgId: uuid } } } }, async (req, reply) => {
+      if (req.headers.authorization !== undefined) throw new ServiceError('TICKET_SCOPE', 403, 'registration links are issued to a console session only');
+      const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
+      if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
+      if (!opts.consoleOrigin || req.headers.origin !== opts.consoleOrigin) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
+      const personId = await auth.resolveSession(cookie, { stepUpWithinMs: REGISTRATION_STEP_UP_MS });
+      return reply.status(201).send(await kr.issueTicket(req.params.orgId, personId, cookie));
+    });
+    /** The registration link, from `Authorization: Bearer <link>`. Its own resolver: never actor(). */
+    const registrationLink = (req: FastifyRequest): string => {
+      const a = req.headers.authorization;
+      const link = typeof a === 'string' && a.startsWith('Bearer ') ? a.slice(7).trim() : '';
+      if (!link) throw new ServiceError('UNAUTHENTICATED', 401, 'registration link required');
+      return link;
+    };
+    app.get('/v1/key-registration', async (req) => kr.get(registrationLink(req)));
+    // 201 for a new key; 200 when this person already had it; 409 KEY_TAKEN when it is someone else's.
+    // publicKey is checked by the service (not by pattern here) so that a pasted secret key gets its
+    // own answer (SECRET_KEY) instead of a generic one.
+    app.post<{ Body: { publicKey: string; method: RegistrationMethod; declaredHardware?: boolean; proof: string } }>(
+      '/v1/key-registration',
+      {
+        schema: {
+          body: {
+            type: 'object',
+            required: ['publicKey', 'method', 'proof'],
+            additionalProperties: false,
+            properties: {
+              publicKey: { type: 'string', minLength: 1, maxLength: 100 },
+              method: { enum: ['in_app', 'freighter', 'pasted'] },
+              declaredHardware: { type: 'boolean' },
+              proof: { type: 'string', minLength: 80, maxLength: 100 },
+            },
+          },
+        },
+      },
+      async (req, reply) => {
+        const r = await kr.register(registrationLink(req), req.body);
+        return reply.status(r.status === 'registered' ? 201 : 200).send(r);
+      },
+    );
+  }
+
+  // keyAlertsEmailed: whether this server emails new-key alerts, so the console's Team page does not
+  // promise an email that the log mailer (ALLOW_LOG_MAILER=1) never sends.
+  app.get('/v1/me', async (req) => ({ ...(await service.me(await actor(req))), keyAlertsEmailed: opts.keyRegistration?.alertsEmailed ?? false }));
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/wallets', async (req) => service.listWallets(req.params.orgId, await actor(req)));
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/members', async (req) => service.listMembers(req.params.orgId, await actor(req)));
+
+  // ------------------------------------------------------------------------------------------
+  // Create a vault (architecture §7.2): plan in the console, key generation + signing on the signing origin.
+  if (opts.vaultSetup) {
+    const vs = opts.vaultSetup;
+    const membersSchema = {
+      type: 'array',
+      minItems: 3,
+      maxItems: 20,
+      items: { type: 'object', required: ['personId', 'publicKey', 'role'], properties: { personId: uuid, publicKey: gkey, role: { enum: ['owner', 'admin', 'approver', 'cold_backup'] } } },
+    } as const;
+    app.post<{ Params: { orgId: string }; Body: { members: PlanMember[] } }>(
+      '/v1/orgs/:orgId/vaults/plan',
+      { schema: { body: { type: 'object', required: ['members'], properties: { members: membersSchema } } } },
+      async (req) => vs.plan(req.params.orgId, await actor(req), req.body.members),
+    );
+    app.post<{ Params: { orgId: string }; Body: { purpose: 'reserve' | 'operating' | 'ramp_gateway'; members: PlanMember[] } }>(
+      '/v1/orgs/:orgId/vaults/setup',
+      { schema: { body: { type: 'object', required: ['purpose', 'members'], properties: { purpose: { enum: ['reserve', 'operating', 'ramp_gateway'] }, members: membersSchema } } } },
+      async (req, reply) => reply.status(201).send(await vs.issueTicket(req.params.orgId, await actor(req), req.body.purpose, req.body.members)),
+    );
+    const setupTicket = (req: FastifyRequest) => {
+      const a = req.headers.authorization;
+      if (typeof a !== 'string' || !a.startsWith('Bearer ')) throw new ServiceError('UNAUTHENTICATED', 401, 'vault setup link required');
+      return a.slice(7).trim();
+    };
+    app.get('/v1/vault-setup', async (req) => vs.get(setupTicket(req)));
+    app.post<{ Body: { publicKey: string } }>(
+      '/v1/vault-setup/fund',
+      { schema: { body: { type: 'object', required: ['publicKey'], properties: { publicKey: gkey } } } },
+      async (req) => vs.fund(setupTicket(req), req.body.publicKey),
+    );
+    app.post('/v1/vault-setup/build', async (req) => vs.build(setupTicket(req)));
+    app.post<{ Body: { signedXdr: string } }>(
+      '/v1/vault-setup/submit',
+      { schema: { body: { type: 'object', required: ['signedXdr'], properties: { signedXdr: { type: 'string', minLength: 40, maxLength: 20000 } } } } },
+      async (req) => vs.submit(setupTicket(req), req.body.signedXdr),
+    );
+  }
+  app.post<{ Params: { orgId: string }; Body: { email: string; displayName: string; role: Role } }>(
+    '/v1/orgs/:orgId/members',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['email', 'displayName', 'role'],
+          properties: { email: { type: 'string', minLength: 3, maxLength: 254 }, displayName: { type: 'string', minLength: 1, maxLength: 120 }, role: { enum: ['owner', 'admin', 'approver', 'preparer', 'viewer', 'developer'] } },
+        },
+      },
+    },
+    async (req, reply) => {
+      // Adding someone who can hold a vault key needs a sign-in less than 15 minutes old, like asking
+      // for a registration link (ADR 023). Otherwise an old owner or admin cookie could add a
+      // look-alike person with the thief's own email, sign in as them and register a key.
+      const stepUp = SIGNER_ROLES.includes(req.body.role) ? { stepUpWithinMs: REGISTRATION_STEP_UP_MS } : {};
+      return reply.status(201).send(await service.inviteMember({ orgId: req.params.orgId, actor: await actor(req, stepUp), ...req.body }));
+    },
+  );
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/proposals', async (req) => service.listProposals(req.params.orgId, await actor(req)));
+
+  if (opts.devAuth) {
+    app.post<{ Body: { name: string; members: { displayName: string; role: Role; email?: string }[] } }>(
+      '/v1/dev/orgs',
+      {
+        schema: {
+          body: {
+            type: 'object',
+            required: ['name', 'members'],
+            properties: {
+              name: { type: 'string', minLength: 1, maxLength: 120 },
+              members: {
+                type: 'array',
+                minItems: 1,
+                items: {
+                  type: 'object',
+                  required: ['displayName', 'role'],
+                  properties: { displayName: { type: 'string', minLength: 1 }, role: { enum: ['owner', 'admin', 'approver', 'preparer', 'viewer', 'developer'] }, email: { type: 'string', maxLength: 254 } },
+                },
+              },
+            },
+          },
+        },
+      },
+      async (req, reply) => reply.status(201).send(await service.bootstrapOrg(req.body)),
+    );
+  }
+
+  // Development only (D4): the device class and signer role are whatever the caller says, and a
+  // session cookie alone would skip the registration link's fresh sign-in. Production registers keys
+  // with a registration link (/v1/key-registration above).
+  if (opts.devAuth) {
+    app.post<{ Body: { publicKey: string; deviceClass: 'ledger' | 'hardware_other' | 'external_wallet' | 'in_app'; signerRole?: 'owner' | 'admin' | 'approver' | 'cold_backup'; proof: string } }>(
+      '/v1/signing-keys',
+      {
+        schema: {
+          body: {
+            type: 'object',
+            required: ['publicKey', 'deviceClass', 'proof'],
+            properties: {
+              publicKey: gkey,
+              deviceClass: { enum: ['ledger', 'hardware_other', 'external_wallet', 'in_app'] },
+              signerRole: { enum: ['owner', 'admin', 'approver', 'cold_backup'] },
+              proof: { type: 'string', minLength: 80, maxLength: 100 },
+            },
+          },
+        },
+      },
+      // 201 for a new key; 200 when this person already registered it (registering again is harmless);
+      // 409 KEY_TAKEN when it belongs to someone else.
+      async (req, reply) => {
+        const personId = await actor(req);
+        const { status } = await service.registerSigningKey({ personId, ...req.body });
+        return reply.status(status === 'registered' ? 201 : 200).send({ publicKey: req.body.publicKey, status });
+      },
+    );
+  }
+
+  app.post<{ Params: { orgId: string }; Body: { address: string; purpose: 'reserve' | 'operating' | 'ramp_gateway' } }>(
+    '/v1/orgs/:orgId/wallets/import',
+    {
+      schema: {
+        params: { type: 'object', properties: { orgId: uuid } },
+        body: { type: 'object', required: ['address', 'purpose'], properties: { address: gkey, purpose: { enum: ['reserve', 'operating', 'ramp_gateway'] } } },
+      },
+    },
+    async (req, reply) => reply.status(201).send(await service.importVault({ orgId: req.params.orgId, actor: await actor(req), ...req.body })),
+  );
+
+  app.post<{
+    Params: { orgId: string };
+    Body: { walletId: string; destination: string; asset: { code: string; issuer?: string }; amount: string; memo?: string };
+  }>(
+    '/v1/orgs/:orgId/proposals',
+    {
+      schema: {
+        params: { type: 'object', properties: { orgId: uuid } },
+        body: {
+          type: 'object',
+          required: ['walletId', 'destination', 'asset', 'amount'],
+          properties: {
+            walletId: uuid,
+            destination: { type: 'string', minLength: 56, maxLength: 69 },
+            asset: { type: 'object', required: ['code'], properties: { code: { type: 'string', minLength: 1, maxLength: 12 }, issuer: gkey } },
+            amount,
+            memo: { type: 'string', maxLength: 28 },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const idem = req.headers['idempotency-key'];
+      if (typeof idem !== 'string' || idem.length < 8 || idem.length > 128) throw new ServiceError('IDEMPOTENCY_KEY_REQUIRED', 400, 'send an Idempotency-Key header (8–128 chars)');
+      const { asset, ...rest } = req.body;
+      const result = await service.proposePayment({
+        orgId: req.params.orgId,
+        actor: await actor(req),
+        idempotencyKey: idem,
+        origin: 'api',
+        asset: asset.code === 'XLM' && !asset.issuer ? { code: 'XLM' } : { code: asset.code, issuer: asset.issuer ?? '' },
+        ...rest,
+      });
+      return reply.status(201).send(result);
+    },
+  );
+
+  app.get<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/proposals/:id', async (req) => service.getProposal(req.params.orgId, await actor(req), req.params.id));
+
+  app.get<{ Params: { id: string } }>('/v1/rounds/:id', async (req) => service.getRound(await actor(req, { roundId: req.params.id }), req.params.id));
+
+  app.post<{ Params: { id: string }; Body: { publicKey: string; signature: string } }>(
+    '/v1/rounds/:id/signatures',
+    {
+      schema: {
+        body: { type: 'object', required: ['publicKey', 'signature'], properties: { publicKey: gkey, signature: { type: 'string', minLength: 80, maxLength: 100 } } },
+      },
+    },
+    async (req) => roundWrite(req, req.params.id, (actor) => service.addSignature({ actor, roundId: req.params.id, ...req.body })),
+  );
+
+  app.post<{ Params: { id: string }; Body: { reason?: string } }>('/v1/rounds/:id/reject', async (req) =>
+    roundWrite(req, req.params.id, (actor) => service.rejectRound({ actor, roundId: req.params.id, ...(req.body?.reason ? { reason: req.body.reason } : {}) })),
+  );
+
+  /**
+   * An owner or admin stops an open round from the console. Session cookie from the console origin
+   * only: actor() refuses a signing ticket here (TICKET_SCOPE), because a ticket is for signing.
+   */
+  app.post<{ Params: { id: string }; Body: { reason?: string } }>(
+    '/v1/rounds/:id/cancel',
+    { schema: { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 500 } } } } },
+    async (req) => service.cancelRound({ actor: await actor(req), roundId: req.params.id, ...(req.body?.reason ? { reason: req.body.reason } : {}) }),
+  );
+
+  // Development and tests only: it checks no organisation. In production the worker in server.ts
+  // calls service.confirmPending directly.
+  if (opts.devAuth) {
+    app.post<{ Params: { id: string } }>('/v1/rounds/:id/confirm', async (req) => {
+      await actor(req);
+      return service.confirmRound(req.params.id);
+    });
+  }
+
+  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/audit', async (req) => service.auditTrail(req.params.orgId, await actor(req)));
+
+  return app;
+}

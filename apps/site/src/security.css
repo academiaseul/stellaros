@@ -1,0 +1,156 @@
+/*
+ * Security page (security.html), loaded after site.css, which supplies the tokens, nav, footer,
+ * section dividers, buttons and the quiet zones behind small text. Every class here starts with
+ * "sec" so it never collides with the homepage. Same rules as the rest of the site: no inline
+ * styles, no motion of its own, and every status is written out in text, never shown by colour alone.
+ */
+
+/* ---------- page rhythm ---------- */
+.sec section.block { padding-block: clamp(72px, 8vw, 120px); }
+.sec .head { margin-bottom: clamp(32px, 4vw, 48px); }
+.sec .head p b { color: var(--fg); font-weight: 500; }
+
+/* Links inside running text: site.css strips link styling, so mark them. */
+a.ln { color: var(--fg); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(143, 214, 255, 0.55); transition: text-decoration-color var(--fast) var(--ease); }
+a.ln:hover { text-decoration-color: var(--signal); }
+
+/* The page you are on, in the nav and the footer. */
+.nav-links a[aria-current="page"] { color: var(--fg); background: rgba(156, 186, 228, 0.06); }
+.foot ul a[aria-current="page"] { color: var(--fg); }
+
+/* Small text sits on clear sky: the same ground-colour patch site.css puts behind its small text. */
+.sec-meta, .sec-toc { position: relative; }
+.sec-meta::before, .sec-toc::before {
+  --qx: clamp(16px, (100vw - 1216px) / 2, 56px);
+  content: ""; position: absolute; inset: -16px calc(-1 * var(--qx)); z-index: -1; pointer-events: none; background: var(--ink-0);
+}
+
+/* ---------- intro ---------- */
+.sec-hero { padding-block: clamp(48px, 6vw, 88px) clamp(40px, 5vw, 64px); }
+.sec-hero .wrap { display: grid; gap: var(--s-5); justify-items: start; }
+.sec-hero h1 { font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.25rem); line-height: 1.05; letter-spacing: -0.035em; max-width: 15em; }
+.sec-hero h1 span { display: block; color: var(--fg-3); }
+.sec-hero .lede { max-width: 40em; }
+.sec-meta { font-size: var(--t-sm); line-height: 1.6; color: var(--fg-3); max-width: 46em; }
+
+.sec-toc { width: 100%; max-width: 52rem; margin-top: var(--s-2); }
+.sec-toc ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-2); overflow: hidden; }
+.sec-toc a { display: flex; gap: 10px; align-items: baseline; height: 100%; padding: 12px 14px; background: var(--ink-1); color: var(--fg-2); font-size: var(--t-sm); line-height: 1.4; transition: color var(--fast) var(--ease), background var(--fast) var(--ease); }
+.sec-toc a:hover { color: var(--fg); background: var(--ink-2); }
+.sec-toc a:focus-visible { outline-offset: -2px; }
+.sec-toc b { font: 500 var(--t-xs)/1.4 var(--mono); letter-spacing: 0.08em; color: var(--signal); }
+
+/* ---------- status tags ---------- */
+.sec-tag { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid; border-radius: var(--r-pill); font: 500 10.5px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.sec-tag.tested { color: var(--ok); border-color: rgba(114, 214, 163, 0.4); background: var(--ok-soft); }
+.sec-tag.design { color: var(--signal); border-color: rgba(143, 214, 255, 0.4); background: var(--signal-soft); }
+
+/* ---------- 01 guarantees ---------- */
+.sec-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+.sec-card { display: grid; gap: var(--s-3); align-content: start; padding: var(--s-6) var(--s-5) var(--s-5); border: 1px solid var(--line); border-radius: var(--r-3); background: linear-gradient(180deg, var(--ink-2), var(--ink-0)); min-width: 0; }
+.sec-card header { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
+.sec-card header code { font: 500 12px/1 var(--mono); letter-spacing: 0.1em; color: var(--signal); }
+.sec-card h3 { font-size: var(--t-xl); line-height: 1.2; margin-top: var(--s-1); }
+.sec-card p { color: var(--fg-2); font-size: 15px; }
+.sec-card .sec-how { margin-top: var(--s-1); padding-top: var(--s-3); border-top: 1px solid var(--line); color: var(--fg-3); font-size: 13.5px; line-height: 1.55; }
+.sec-t4 { display: flex; gap: var(--s-3); align-items: baseline; margin-top: var(--s-4); padding: 14px 16px; border: 1px dashed var(--line-2); border-radius: var(--r-2); background: var(--ink-0); color: var(--fg-3); font-size: 13.5px; line-height: 1.5; }
+.sec-t4 code { flex: none; font: 500 12px/1 var(--mono); letter-spacing: 0.1em; color: var(--fg-2); }
+
+/* ---------- 02 what happens if ---------- */
+.sec-wi-list { border: 1px solid var(--line); border-radius: var(--r-3); background: var(--ink-1); overflow: hidden; }
+.sec-wi { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 2fr); gap: var(--s-4) var(--s-7); padding: var(--s-6); }
+.sec-wi + .sec-wi { border-top: 1px solid var(--line); }
+.sec-wi h3 { display: flex; gap: 12px; align-items: flex-start; font-size: var(--t-lg); line-height: 1.3; letter-spacing: -0.015em; }
+.sec-wi h3 .icon { color: var(--signal); margin-top: 0.2em; }
+.sec-wi dl { margin: 0; display: grid; gap: var(--s-3); }
+.sec-wi dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.sec-wi dl > div:first-child { padding-top: 0; border-top: 0; }
+.sec-wi dt { font: 500 10.5px/2.1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-3); }
+.sec-wi dt.risk { color: var(--amber); }
+.sec-wi dt.safe { color: var(--ok); }
+.sec-wi dd { margin: 0; color: var(--fg-2); font-size: 15px; line-height: 1.6; }
+
+/* ---------- 03 known limits ---------- */
+.sec-limits { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
+.sec-limits li { display: grid; gap: 8px; align-content: start; padding: var(--s-5); border: 1px solid var(--line); border-left: 2px solid rgba(241, 196, 108, 0.55); border-radius: var(--r-2); background: var(--ink-0); min-width: 0; }
+.sec-limits h3 { font-size: 16px; line-height: 1.35; letter-spacing: -0.01em; }
+.sec-limits p { color: var(--fg-2); font-size: 14px; line-height: 1.6; }
+
+/* ---------- 04 evidence ---------- */
+.sec-evidence { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--ink-1); overflow: hidden; }
+.sec-evidence > li { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: var(--s-3) var(--s-6); padding: var(--s-6); }
+.sec-evidence > li + li { border-top: 1px solid var(--line); }
+.sec-evidence time { font: 500 var(--t-sm)/1.6 var(--mono); color: var(--signal); }
+.sec-evidence h3 { font-size: var(--t-lg); line-height: 1.3; letter-spacing: -0.015em; margin-bottom: 10px; }
+.sec-evidence p { color: var(--fg-2); font-size: 15px; }
+.sec-evidence ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.sec-evidence ul li { position: relative; padding-left: 18px; color: var(--fg-2); font-size: 15px; line-height: 1.6; }
+.sec-evidence ul li::before { content: ""; position: absolute; left: 0; top: 0.62em; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.sec-evidence code { font: 400 0.9em var(--mono); color: var(--fg); }
+
+/* ---------- 05 disclosure ---------- */
+.sec-report { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
+.sec-report > div { display: grid; gap: var(--s-3); align-content: start; padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-3); background: var(--ink-0); min-width: 0; }
+.sec-report > .sec-report-cta { border-color: var(--line-2); background: linear-gradient(180deg, var(--ink-2), var(--ink-0)); }
+.sec-report .btn { justify-self: start; max-width: 100%; }
+.sec-report p { color: var(--fg-2); font-size: 14px; }
+.sec-report h3 { font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-3); }
+.sec-report ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; color: var(--fg-2); font-size: 14px; line-height: 1.55; }
+.sec-report ul li { position: relative; padding-left: 16px; }
+.sec-report ul li::before { content: ""; position: absolute; left: 0; top: 0.75em; width: 7px; height: 1px; background: var(--fg-3); }
+
+/* ---------- 06 privacy ---------- */
+.sec-privacy { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--ink-0); overflow: hidden; }
+.sec-privacy li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--s-4); padding: 18px var(--s-5); }
+.sec-privacy li + li { border-top: 1px solid var(--line); }
+.sec-privacy li > .icon { color: var(--signal); margin-top: 3px; }
+.sec-privacy li > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px var(--s-5); }
+.sec-privacy h3 { font-size: 15px; line-height: 1.5; letter-spacing: -0.01em; }
+.sec-privacy p { color: var(--fg-2); font-size: 14.5px; line-height: 1.6; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .sec-report { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sec-report > .sec-report-cta { grid-column: 1 / -1; }
+}
+@media (max-width: 960px) {
+  .sec-cards { grid-template-columns: minmax(0, 1fr); }
+  .sec-card { padding: var(--s-5); }
+}
+@media (max-width: 820px) {
+  .sec-wi { grid-template-columns: minmax(0, 1fr); padding: var(--s-5); }
+  .sec-privacy li > div { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .sec-toc ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sec-limits { grid-template-columns: minmax(0, 1fr); }
+  .sec-evidence > li { grid-template-columns: minmax(0, 1fr); padding: var(--s-5); }
+}
+@media (max-width: 640px) {
+  .sec-report { grid-template-columns: minmax(0, 1fr); }
+  .sec-report .btn { justify-self: stretch; justify-content: center; white-space: normal; height: auto; min-height: 44px; padding-block: 10px; }
+  .sec-wi dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .sec-wi dt { line-height: 1.6; }
+  .sec-privacy li { padding: 16px; gap: var(--s-3); }
+  .sec-t4 { flex-direction: column; gap: 6px; }
+}
+@media (max-width: 380px) {
+  .sec-toc ol { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (forced-colors: active) {
+  .sec-tag { border-color: CanvasText; }
+  .nav-links a[aria-current="page"] { outline: 1px solid CanvasText; outline-offset: -1px; }
+}
+
+/* ---------- print ---------- */
+/* The page is meant to be passed around as a PDF: the contents list goes (headings carry it), cards
+   stay whole, and the green evidence dot becomes a border, as on the homepage. */
+@media print {
+  .sec-toc { display: none; }
+  .sec-hero { padding-block: 24px; }
+  .sec section.block { padding-block: 32px; }
+  .sec-tag { background: none; }
+  .sec-card, .sec-wi, .sec-limits li, .sec-evidence > li, .sec-report > div, .sec-privacy li, .sec-t4 { break-inside: avoid; }
+  .sec-evidence ul li::before { background: none; border: 3px solid var(--ok); }
+}

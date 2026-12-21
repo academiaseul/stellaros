@@ -1,0 +1,31 @@
+/*
+ * Demo-only skin for the embedded console and signing page. It only redefines their colour and
+ * font tokens (and a few radii), so the product pages themselves stay unchanged. Dark only, on the
+ * same tokens as theme.css (the website's), whatever the visitor's system colour scheme.
+ */
+:root, :root:not([data-theme]) {
+  --bg: #05070b; --panel: #0d1219; --ink: #e9edf3; --muted: #8a95a7; --line: #1f2733;
+  --accent: #8fd6ff; --accent-ink: #03111b;
+  --danger: #ff8a7a; --danger-bg: rgba(255, 138, 122, 0.10); --caution: #f1c46c; --caution-bg: rgba(241, 196, 108, 0.10);
+  --ok: #72d6a3; --ok-bg: rgba(114, 214, 163, 0.10); --info-bg: rgba(143, 214, 255, 0.08);
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+body { font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif !important; -webkit-font-smoothing: antialiased; }
+h1, h2, .brand { font-family: 'Sora', 'Avenir Next', 'Segoe UI', system-ui, sans-serif; letter-spacing: -0.01em; }
+.panel { border-radius: 6px !important; }
+button, input, select, textarea, .banner { border-radius: 6px !important; }
+th { font-family: var(--mono); font-size: 11px !important; letter-spacing: 0.1em; text-transform: uppercase; }
+.pill { font-family: var(--mono); font-weight: 500 !important; letter-spacing: 0.04em; border-radius: 3px !important; }
+/* Neither product page styles text links (they would show the browser's default colour), and the
+   signing page puts white text on its primary button (1.6:1 on this pale accent; accent-ink is 12:1). */
+main a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+button.primary { color: var(--accent-ink); }
+/* Console header on narrow frames: its items wrap whole instead of breaking mid-label ('Sign out'). */
+header .who { flex-wrap: wrap; row-gap: 6px; }
+header .who > *, header button { white-space: nowrap; }
+
+/* Layout guards for the embedded pages: margins stay inside #app (no shift when a page mounts), and
+   centred boxes keep a gutter on narrow screens. */
+#app { display: flow-root; }
+.center { max-width: min(420px, calc(100% - 32px)); }

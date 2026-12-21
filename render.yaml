@@ -1,0 +1,47 @@
+# Render Blueprint for the testnet pilot (ADR 020, amended 2026-11-07): the API, which also serves
+# the console, on Render's free plan. The database is Neon's free Postgres (DATABASE_URL), because
+# Render's free Postgres is deleted after 30 days.
+#
+# Free plan: the service sleeps after 15 minutes without visits and takes about a minute to wake;
+# the background worker (expiry sweep, payment confirmation) sleeps with it. Fine for the internal
+# smoke test; design partners need an always-on paid instance (change `plan`).
+#
+# Values marked `sync: false` are asked for when the Blueprint is created and then live only in
+# Render's dashboard, never in this file. Everything is documented at the top of
+# apps/api/src/server.ts. PUBLIC_ORIGIN is not needed here: the server uses Render's own address
+# (RENDER_EXTERNAL_URL) when it is unset.
+services:
+  - type: web
+    name: treasury-api
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build -w @stellaros/console
+    startCommand: npm run start:prod -w @stellaros/api
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: STELLAR_NETWORK
+        value: testnet
+      - key: SIGNER_ORIGIN
+        value: https://sign.academiaseul.com
+      # Neon's connection string, pasted as Neon shows it (its sslmode=require is enforced as a
+      # verified TLS connection). Leave DATABASE_SSL unset.
+      - key: DATABASE_URL
+        sync: false
+      - key: BOOTSTRAP_ORG_NAME
+        sync: false
+      - key: BOOTSTRAP_OWNER_EMAIL
+        sync: false
+      - key: BOOTSTRAP_OWNER_NAME
+        sync: false
+      # Pilot-only switches, set in the dashboard so they can be removed without a code change:
+      # ALLOW_LOG_MAILER=1 until Resend is set up (sign-in links then appear in Render's log), and
+      # PILOT_ALLOW_DECLARED_HARDWARE=1 for the internal smoke test only.
+      - key: ALLOW_LOG_MAILER
+        sync: false
+      - key: PILOT_ALLOW_DECLARED_HARDWARE
+        sync: false

@@ -20,13 +20,17 @@
     "types": [
       "node"
     ],
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
   },
   "include": [
     "packages/*/src",
     "packages/*/test",
     "apps/*/src",
+    "apps/*/src/**/*.tsx",
     "apps/*/test",
-    "apps/*/*.ts"
+    "apps/explain-web/*.ts",
+    "spikes/src"
   ]
 }
