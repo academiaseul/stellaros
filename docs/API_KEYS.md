@@ -14,7 +14,7 @@ Status: testnet only, like the rest of the project. Keys start with `sos_test_`.
 | | invite members, or create, list or revoke API keys |
 | | reach another organisation |
 
-This follows the project's third invariant, *login is not signing*. A route accepts a key only if it names a scope for it; every other route refuses keys with `403 API_KEY_SCOPE`. A leaked key can fill the inbox with proposals; it cannot move money.
+This follows the project's third invariant, *login is not signing*. A route accepts a key only if it names a scope for it; every other route refuses keys with `403 API_KEY_SCOPE`. A leaked key can fill the inbox with proposals; it cannot move money. Fields in a request body can never set the organisation, the person or the key a request acts for: those come only from the URL and the key.
 
 A key acts for the owner or admin who created it. It stops working at once when it is revoked, and when that person is no longer an owner or admin.
 
@@ -52,7 +52,7 @@ curl -X POST https://<api>/v1/orgs/$ORG/proposals \
   -d '{"walletId":"<vault id>","destination":"G…","asset":{"code":"XLM"},"amount":"3","memo":"INV-42"}'
 ```
 
-- **`Idempotency-Key` is required** (8 to 128 characters). Sending the same key again returns the same proposal; it never makes a second payment.
+- **`Idempotency-Key` is required** (8 to 128 characters). Sending the same request again with the same API key returns the same proposal; it never makes a second payment. An `Idempotency-Key` already used for another vault, by another API key or by a person answers `409 IDEMPOTENCY_KEY_REUSED` and shows nothing of that proposal.
 - Amounts are decimal strings, never numbers.
 - The answer has `proposalId`, `state`, the plain-language `explanation` and `roundId`. Approvers then sign in the console.
 
@@ -73,7 +73,8 @@ In the audit log, a proposal made with a key has the actor `apikey:<prefix>` and
 | --- | --- | --- |
 | 401 | `UNAUTHENTICATED` | the key is unknown, malformed or revoked |
 | 403 | `API_KEY_SCOPE` | the key lacks the scope, is for another organisation or vault, the route never accepts keys, or its creator lost the role |
-| 429 | `RATE_LIMITED` | more than 120 requests in a minute with this key |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | the `Idempotency-Key` belongs to another request |
+| 429 | `RATE_LIMITED` | more than 120 requests in one clock minute with this key (refused requests count too) |
 
 ## Not built yet
 

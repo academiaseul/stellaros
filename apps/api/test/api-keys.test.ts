@@ -13,7 +13,9 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { API_KEY_RATE_PER_MINUTE, ApiKeyService, MAX_API_KEYS_PER_ORG } from '../src/api-keys.js';
 import { AuthService, ConsoleMailer, hashToken } from '../src/auth.js';
+import { KeyRegistrationService } from '../src/key-registration.js';
 import { KernelService } from '../src/service.js';
+import { VaultSetupService } from '../src/vault-setup.js';
 
 const CONSOLE = 'https://console.test';
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
@@ -23,6 +25,8 @@ const payee = kp(8);
 const signerKeys: Record<string, Keypair> = { ana: kp(2), ben: kp(3), cy: kp(5), dee: kp(6), safe: kp(7) };
 
 let db: Db;
+let chain: FakeChainAccess;
+let keys: ApiKeyService;
 let now: Date;
 let app: FastifyInstance;
 let svc: KernelService;
@@ -38,7 +42,7 @@ beforeEach(async () => {
   db = await createPgliteDb();
   await migrate(db);
   now = new Date('2026-12-21T12:00:00.000Z');
-  const chain = new FakeChainAccess('testnet');
+  chain = new FakeChainAccess('testnet');
   for (const v of [vaultA, vaultB])
     chain.addAccount({
       address: v.publicKey(),
@@ -52,7 +56,17 @@ beforeEach(async () => {
   mailer = new ConsoleMailer();
   svc = new KernelService({ db, chain, now: () => now });
   auth = new AuthService(db, mailer, { consoleOrigin: CONSOLE, now: () => now });
-  app = buildApp(svc, { devAuth: false, auth, consoleOrigin: CONSOLE, cookieSecure: true, apiKeys: new ApiKeyService(db, svc, { now: () => now }) });
+  keys = new ApiKeyService(db, svc, { now: () => now });
+  // The production wiring of server.ts: every optional service is on, development shortcuts are off.
+  app = buildApp(svc, {
+    devAuth: false,
+    auth,
+    consoleOrigin: CONSOLE,
+    cookieSecure: true,
+    apiKeys: keys,
+    keyRegistration: new KeyRegistrationService(db, svc, mailer, { now: () => now, log: () => {} }),
+    vaultSetup: new VaultSetupService(db, chain, svc, { now: () => now, fund: async () => {}, pollMs: 5 }),
+  });
 
   const acme = await svc.bootstrapOrg({
     name: 'Acme',
@@ -218,7 +232,7 @@ describe('what a key can never do', () => {
       expect(r.statusCode).toBe(403);
       expect(code(r)).toBe('API_KEY_SCOPE');
     }
-    expect((await app.inject({ method: 'POST', url: `/v1/rounds/${roundId}/ticket`, headers: { ...bearer(k.key), origin: CONSOLE }, payload: {} })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'POST', url: `/v1/rounds/${roundId}/ticket`, headers: { ...bearer(k.key), origin: CONSOLE }, payload: {} })).statusCode).toBe(403);
     expect((await db.query('SELECT 1 FROM signatures')).rows).toHaveLength(0);
     expect((await db.query<{ state: string }>('SELECT state FROM signing_rounds WHERE id = $1', [roundId])).rows[0]!.state).toBe('open');
   });
@@ -284,5 +298,151 @@ describe('what a key can never do', () => {
     expect(code(over)).toBe('RATE_LIMITED');
     now = new Date(now.getTime() + 60_000);
     expect((await get()).statusCode).toBe(200);
+  });
+});
+
+describe('review findings (21 December 2026): each of these was possible before the fix', () => {
+  it('ignores organisation, actor, key and origin sent in the body: the proposal and its audit record stay the key\'s', async () => {
+    const k = await newKey({ name: 'payouts', scopes: ['propose'] });
+    const r = await app.inject({
+      method: 'POST',
+      url: `/v1/orgs/${org}/proposals`,
+      headers: { ...bearer(k.key), 'idempotency-key': 'body-override-01' },
+      payload: { walletId: walletA, destination: payee.publicKey(), asset: { code: 'XLM' }, amount: '3', orgId: other, actor: people.pam, apiKey: null, origin: 'ui', idempotencyKey: 'someone-elses-key' },
+    });
+    expect(r.statusCode).toBe(201);
+    const row = (await db.query<{ org_id: string; created_by: string; api_key_id: string; origin: string; idempotency_key: string }>('SELECT org_id, created_by, api_key_id, origin, idempotency_key FROM proposals')).rows[0]!;
+    expect(row).toMatchObject({ org_id: org, created_by: people.cy, api_key_id: k.id, origin: 'api', idempotency_key: 'body-override-01' });
+    const rec = (await readChain(db, org)).find((a) => a.eventType === 'proposal.created')!;
+    expect(rec.actor).toBe(`apikey:${k.prefix}`);
+    expect(rec.payload).toMatchObject({ onBehalfOf: `person:${people.cy}` });
+    expect((await readChain(db, other)).filter((a) => a.eventType === 'proposal.created')).toHaveLength(0);
+  });
+
+  it('a signed-in person cannot name another organisation or another person in the body (members, signatures)', async () => {
+    // Bo owns Beta only. Naming Acme and its owner in the body must not add anyone to Acme.
+    const bo = await login('bo@beta.test');
+    const invite = await app.inject({
+      method: 'POST',
+      url: `/v1/orgs/${other}/members`,
+      headers: { cookie: bo, origin: CONSOLE },
+      payload: { email: 'mallory@evil.test', displayName: 'Mallory', role: 'viewer', orgId: org, actor: people.cy },
+    });
+    expect(invite.statusCode).toBe(201);
+    expect((await db.query('SELECT 1 FROM memberships WHERE org_id = $1', [org])).rows).toHaveLength(6);
+    expect((await db.query('SELECT 1 FROM memberships WHERE org_id = $1', [other])).rows).toHaveLength(2);
+
+    // Ben cannot add Cy's signature by naming Cy as the actor.
+    const k = await newKey();
+    const { roundId } = (await propose(k.key, 'actor-in-body-01')).json() as { roundId: string };
+    const txXdr = (await db.query<{ tx_xdr: string }>('SELECT tx_xdr FROM signing_rounds WHERE id = $1', [roundId])).rows[0]!.tx_xdr;
+    const signature = (TransactionBuilder.fromXDR(txXdr, Networks.TESTNET) as Transaction).getKeypairSignature(signerKeys.cy!);
+    const ben = await login('ben@acme.test');
+    const sign = await app.inject({ method: 'POST', url: `/v1/rounds/${roundId}/signatures`, headers: { cookie: ben, origin: CONSOLE }, payload: { publicKey: signerKeys.cy!.publicKey(), signature, actor: people.cy, roundId } });
+    expect(sign.statusCode).toBeGreaterThanOrEqual(400);
+    expect((await db.query('SELECT 1 FROM signatures')).rows).toHaveLength(0);
+  });
+
+  it('a retry with someone else\'s Idempotency-Key answers 409 and shows nothing of the proposal', async () => {
+    const full = await newKey();
+    const onB = (await propose(full.key, 'invoice-2026-0001', walletB)).json() as { proposalId: string };
+    const limited = await newKey({ name: 'ops only', scopes: ['propose'], walletIds: [walletA] });
+    const replay = await propose(limited.key, 'invoice-2026-0001', walletA);
+    expect(replay.statusCode).toBe(409);
+    expect(code(replay)).toBe('IDEMPOTENCY_KEY_REUSED');
+    expect(replay.body).not.toContain(onB.proposalId);
+    expect(replay.body).not.toContain(vaultB.publicKey());
+    // Another key on the same vault does not get it either; the key that made it does.
+    const second = await newKey({ name: 'second', scopes: ['propose'] });
+    expect((await propose(second.key, 'invoice-2026-0001', walletB)).statusCode).toBe(409);
+    expect((await propose(full.key, 'invoice-2026-0001', walletB)).json().proposalId).toBe(onB.proposalId);
+    expect((await db.query('SELECT 1 FROM proposals')).rows).toHaveLength(1);
+  });
+
+  it('lists a vault-limited key\'s proposals even when newer ones on other vaults fill the page', async () => {
+    const limited = await newKey({ name: 'ops only', scopes: ['propose', 'read'], walletIds: [walletA] });
+    const mine = (await propose(limited.key, 'older-on-vault-a')).json() as { proposalId: string };
+    now = new Date(now.getTime() + 1000);
+    const full = await newKey();
+    await propose(full.key, 'newer-on-vault-b', walletB);
+    // A page of one: without the vault filter in the query, the newer proposal on vault B would fill it.
+    expect((await svc.listProposals(org, people.cy!, [walletA], 1)).map((p) => p.proposalId)).toEqual([mine.proposalId]);
+    expect((await svc.listProposals(org, people.cy!, undefined, 1))).toHaveLength(1);
+  });
+
+  it('creates nothing when the key is revoked while the request waits on the chain', async () => {
+    const k = await newKey();
+    const real = chain.getAccount.bind(chain);
+    let revoked = false;
+    chain.getAccount = (async (...a: Parameters<typeof real>) => {
+      if (!revoked) {
+        revoked = true;
+        await keys.revoke(org, people.dee!, k.id);
+      }
+      return real(...a);
+    }) as typeof chain.getAccount;
+    const r = await propose(k.key, 'revoked-mid-flight');
+    expect(revoked).toBe(true);
+    expect(r.statusCode).toBe(401);
+    expect((await db.query('SELECT 1 FROM proposals')).rows).toHaveLength(0);
+    expect((await readChain(db, org)).filter((a) => a.eventType === 'proposal.created')).toHaveLength(0);
+  });
+
+  it('stops when its creator leaves the organisation', async () => {
+    const k = await newKey();
+    await db.query('DELETE FROM memberships WHERE org_id = $1 AND person_id = $2', [org, people.cy]);
+    expect(code(await propose(k.key, 'creator-left-0001'))).toBe('API_KEY_SCOPE');
+    expect(code(await app.inject({ method: 'GET', url: `/v1/orgs/${org}/proposals`, headers: bearer(k.key) }))).toBe('API_KEY_SCOPE');
+  });
+
+  it('creating and revoking a key roll back when their audit record cannot be written', async () => {
+    let fail = false;
+    const failing = (d: Db): Db => ({
+      query: async <T>(sql: string, params: unknown[] = []) => {
+        if (fail && sql.startsWith('INSERT INTO audit_records')) throw new Error('audit write failed');
+        return d.query<T>(sql, params);
+      },
+      tx: (fn) => d.tx((t) => fn(failing(t))),
+      close: () => d.close(),
+    });
+    const svc2 = new ApiKeyService(failing(db), svc, { now: () => now });
+    fail = true;
+    await expect(svc2.create({ orgId: org, actor: people.cy!, name: 'x', scopes: ['read'] })).rejects.toThrow('audit write failed');
+    expect((await db.query('SELECT 1 FROM api_keys')).rows).toHaveLength(0);
+    fail = false;
+    const k = await svc2.create({ orgId: org, actor: people.cy!, name: 'x', scopes: ['read'] });
+    fail = true;
+    await expect(svc2.revoke(org, people.cy!, k.id)).rejects.toThrow('audit write failed');
+    expect((await db.query<{ revoked_at: unknown }>('SELECT revoked_at FROM api_keys')).rows[0]!.revoked_at).toBeNull();
+  });
+
+  it('refuses a key, alone or with an owner\'s session, on the signing-ticket, key-registration, vault-setup and logout routes', async () => {
+    const k = await newKey();
+    const cy = await login('cy@acme.test');
+    const { roundId } = (await propose(k.key, 'ticket-routes-001')).json() as { roundId: string };
+    const routes: [string, string][] = [
+      ['POST', `/v1/rounds/${roundId}/ticket`],
+      ['POST', `/v1/orgs/${org}/key-registration/ticket`],
+      ['GET', '/v1/key-registration'],
+      ['GET', '/v1/vault-setup'],
+      ['POST', '/v1/vault-setup/build'],
+      ['POST', '/v1/auth/logout'],
+    ];
+    for (const [method, url] of routes)
+      for (const extra of [{}, { cookie: cy }]) {
+        const r = await app.inject({ method: method as 'GET', url, headers: { ...bearer(k.key), origin: CONSOLE, ...extra }, ...(method === 'POST' ? { payload: {} } : {}) });
+        expect(r.statusCode, `${method} ${url}`).toBe(403);
+        expect(code(r), `${method} ${url}`).toBe('API_KEY_SCOPE');
+      }
+    expect((await db.query('SELECT 1 FROM signing_tickets')).rows).toHaveLength(0);
+    expect((await db.query('SELECT 1 FROM key_registration_tickets')).rows).toHaveLength(0);
+    // The owner's session survived the logout attempts.
+    expect((await app.inject({ method: 'GET', url: '/v1/me', headers: { cookie: cy } })).statusCode).toBe(200);
+  });
+
+  it('counts refused requests towards the rate limit', async () => {
+    const k = await newKey({ name: 'reports', scopes: ['read'] });
+    for (let i = 0; i < API_KEY_RATE_PER_MINUTE; i++) expect(code(await propose(k.key, `refused-${String(i).padStart(4, '0')}`))).toBe('API_KEY_SCOPE');
+    expect((await propose(k.key, 'refused-over-limit')).statusCode).toBe(429);
   });
 });

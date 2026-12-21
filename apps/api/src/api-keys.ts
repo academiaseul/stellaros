@@ -88,6 +88,19 @@ export class ApiKeyService {
     const walletIds = input.walletIds === undefined ? null : [...new Set(input.walletIds)];
     if (walletIds && (walletIds.length === 0 || walletIds.some((w) => !UUID.test(w)))) throw err('BAD_WALLETS', 400, 'walletIds must list at least one vault id, or be left out for every vault');
 
+    // The prefix is 8 random hex characters and must be unique: on the rare clash, try again with a new one.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.createOnce({ orgId: input.orgId, actor: input.actor, name, scopes, walletIds });
+      } catch (e) {
+        const clash = (e as { code?: string }).code === '23505' && /api_keys_prefix_key/.test(String((e as { constraint?: string }).constraint ?? (e as Error).message));
+        if (!clash || attempt >= 3) throw e;
+      }
+    }
+  }
+
+  private async createOnce(input: { orgId: string; actor: string; name: string; scopes: ApiKeyScope[]; walletIds: string[] | null }) {
+    const { name, scopes, walletIds } = input;
     const id = randomUUID();
     const prefix = randomBytes(4).toString('hex');
     const key = `${API_KEY_PREFIX}${prefix}_${randomBytes(32).toString('base64url')}`;
@@ -140,14 +153,17 @@ export class ApiKeyService {
     if (!key.startsWith(API_KEY_PREFIX) || key.length > 200) throw bad();
     const row = (await this.db.query<Row>('SELECT id, org_id, created_by, name, prefix, scopes, wallet_ids, created_at, last_used_at, revoked_at FROM api_keys WHERE key_hash = $1', [hashToken(key)])).rows[0];
     if (!row || row.revoked_at !== null) throw bad();
-    if (row.org_id !== orgId) throw err('API_KEY_SCOPE', 403, 'this API key is for another organisation');
-    if (!row.scopes.includes(scope)) throw err('API_KEY_SCOPE', 403, `this API key does not have the '${scope}' scope`);
-
+    // Every request made with a live key counts towards its limit, refused ones included.
     const now = this.now();
     const minute = Math.floor(now.getTime() / 60_000);
     const w = this.windows.get(row.id);
-    if (!w || w.minute !== minute) this.windows.set(row.id, { minute, count: 1 });
-    else if (++w.count > API_KEY_RATE_PER_MINUTE) throw err('RATE_LIMITED', 429, `at most ${API_KEY_RATE_PER_MINUTE} requests a minute per API key`);
+    if (!w || w.minute !== minute) {
+      if (this.windows.size > 10_000) for (const [id, old] of this.windows) if (old.minute !== minute) this.windows.delete(id);
+      this.windows.set(row.id, { minute, count: 1 });
+    } else if (++w.count > API_KEY_RATE_PER_MINUTE) throw err('RATE_LIMITED', 429, `at most ${API_KEY_RATE_PER_MINUTE} requests a minute per API key`);
+
+    if (row.org_id !== orgId) throw err('API_KEY_SCOPE', 403, 'this API key is for another organisation');
+    if (!row.scopes.includes(scope)) throw err('API_KEY_SCOPE', 403, `this API key does not have the '${scope}' scope`);
 
     const role = await this.kernel.roleOf(row.org_id, row.created_by);
     if (role !== 'owner' && role !== 'admin') throw err('API_KEY_SCOPE', 403, 'the person who created this API key is no longer an owner or admin');

@@ -206,6 +206,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     );
 
     app.post('/v1/auth/logout', async (req, reply) => {
+      noApiKey(req);
       const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
       if (cookie) await auth.revokeSession(cookie);
       reply.header('Set-Cookie', sessionCookie('', 0));
@@ -217,6 +218,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
      * tied to this session (logging out kills it). Only owners, admins and approvers get one.
      */
     app.post<{ Params: { id: string } }>('/v1/rounds/:id/ticket', async (req) => {
+      noApiKey(req);
       const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
       if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
       if (opts.consoleOrigin && req.headers.origin !== opts.consoleOrigin) throw new ServiceError('BAD_ORIGIN', 403, 'request did not come from the console');
@@ -237,6 +239,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
      * Bearer token (no ticket of any kind) and no development header can ask for a link.
      */
     app.post<{ Params: { orgId: string } }>('/v1/orgs/:orgId/key-registration/ticket', { schema: { params: { type: 'object', properties: { orgId: uuid } } } }, async (req, reply) => {
+      noApiKey(req);
       if (req.headers.authorization !== undefined) throw new ServiceError('TICKET_SCOPE', 403, 'registration links are issued to a console session only');
       const cookie = readCookie(req.headers.cookie, SESSION_COOKIE);
       if (!cookie) throw new ServiceError('UNAUTHENTICATED', 401, 'sign in required');
@@ -246,6 +249,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     });
     /** The registration link, from `Authorization: Bearer <link>`. Its own resolver: never actor(). */
     const registrationLink = (req: FastifyRequest): string => {
+      noApiKey(req);
       const a = req.headers.authorization;
       const link = typeof a === 'string' && a.startsWith('Bearer ') ? a.slice(7).trim() : '';
       if (!link) throw new ServiceError('UNAUTHENTICATED', 401, 'registration link required');
@@ -310,6 +314,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       async (req, reply) => reply.status(201).send(await vs.issueTicket(req.params.orgId, await actor(req), req.body.purpose, req.body.members)),
     );
     const setupTicket = (req: FastifyRequest) => {
+      noApiKey(req);
       const a = req.headers.authorization;
       if (typeof a !== 'string' || !a.startsWith('Bearer ')) throw new ServiceError('UNAUTHENTICATED', 401, 'vault setup link required');
       return a.slice(7).trim();
@@ -343,13 +348,12 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       // for a registration link (ADR 023). Otherwise an old owner or admin cookie could add a
       // look-alike person with the thief's own email, sign in as them and register a key.
       const stepUp = SIGNER_ROLES.includes(req.body.role) ? { stepUpWithinMs: REGISTRATION_STEP_UP_MS } : {};
-      return reply.status(201).send(await service.inviteMember({ orgId: req.params.orgId, actor: await actor(req, stepUp), ...req.body }));
+      return reply.status(201).send(await service.inviteMember({ ...req.body, orgId: req.params.orgId, actor: await actor(req, stepUp) }));
     },
   );
   app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/proposals', async (req) => {
     const key = await withApiKey(req, req.params.orgId, 'read');
-    const proposals = await service.listProposals(req.params.orgId, key ? key.personId : await actor(req));
-    return key?.walletIds ? proposals.filter((p) => key.walletIds!.includes(p.walletId)) : proposals;
+    return service.listProposals(req.params.orgId, key ? key.personId : await actor(req), key?.walletIds ?? undefined);
   });
 
   if (opts.devAuth) {
@@ -403,7 +407,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       // 409 KEY_TAKEN when it belongs to someone else.
       async (req, reply) => {
         const personId = await actor(req);
-        const { status } = await service.registerSigningKey({ personId, ...req.body });
+        const { status } = await service.registerSigningKey({ ...req.body, personId });
         return reply.status(status === 'registered' ? 201 : 200).send({ publicKey: req.body.publicKey, status });
       },
     );
@@ -417,7 +421,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
         body: { type: 'object', required: ['address', 'purpose'], properties: { address: gkey, purpose: { enum: ['reserve', 'operating', 'ramp_gateway'] } } },
       },
     },
-    async (req, reply) => reply.status(201).send(await service.importVault({ orgId: req.params.orgId, actor: await actor(req), ...req.body })),
+    async (req, reply) => reply.status(201).send(await service.importVault({ ...req.body, orgId: req.params.orgId, actor: await actor(req) })),
   );
 
   app.post<{
@@ -442,19 +446,25 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       },
     },
     async (req, reply) => {
+      // Who is calling comes first, so a bad key answers 401 before anything else is looked at.
+      const key = await withApiKey(req, req.params.orgId, 'propose');
+      const who = key ? key.personId : await actor(req);
       const idem = req.headers['idempotency-key'];
       if (typeof idem !== 'string' || idem.length < 8 || idem.length > 128) throw new ServiceError('IDEMPOTENCY_KEY_REQUIRED', 400, 'send an Idempotency-Key header (8–128 chars)');
-      const { asset, ...rest } = req.body;
-      const key = await withApiKey(req, req.params.orgId, 'propose');
-      if (key) opts.apiKeys!.requireWallet(key, rest.walletId);
+      // Named fields only: nothing in the body can set the organisation, the actor, the key or the origin.
+      const { walletId, destination, asset, amount, memo } = req.body;
+      if (key) opts.apiKeys!.requireWallet(key, walletId);
       const result = await service.proposePayment({
         orgId: req.params.orgId,
-        actor: key ? key.personId : await actor(req),
+        actor: who,
         ...(key ? { apiKey: { id: key.keyId, prefix: key.prefix } } : {}),
         idempotencyKey: idem,
         origin: 'api',
+        walletId,
+        destination,
+        amount,
+        ...(memo !== undefined ? { memo } : {}),
         asset: asset.code === 'XLM' && !asset.issuer ? { code: 'XLM' } : { code: asset.code, issuer: asset.issuer ?? '' },
-        ...rest,
       });
       return reply.status(201).send(result);
     },
@@ -475,7 +485,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
         body: { type: 'object', required: ['publicKey', 'signature'], properties: { publicKey: gkey, signature: { type: 'string', minLength: 80, maxLength: 100 } } },
       },
     },
-    async (req) => roundWrite(req, req.params.id, (actor) => service.addSignature({ actor, roundId: req.params.id, ...req.body })),
+    async (req) => roundWrite(req, req.params.id, (actor) => service.addSignature({ ...req.body, actor, roundId: req.params.id })),
   );
 
   app.post<{ Params: { id: string }; Body: { reason?: string } }>('/v1/rounds/:id/reject', async (req) =>
@@ -515,6 +525,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     const auth = opts.auth;
     const keys = opts.apiKeys;
     const consoleSession = async (req: FastifyRequest, stepUpWithinMs?: number): Promise<string> => {
+      noApiKey(req);
       if (req.headers.authorization !== undefined) throw new ServiceError('API_KEY_SCOPE', 403, 'API keys are managed from a console session only');
       const dev = devPerson(req);
       if (dev) return dev;
@@ -542,7 +553,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
         },
       },
       // A sign-in less than 15 minutes old (STEP_UP_REQUIRED otherwise), as for a registration link.
-      async (req, reply) => reply.status(201).send(await keys.create({ orgId: req.params.orgId, actor: await consoleSession(req, API_KEY_STEP_UP_MS), ...req.body })),
+      async (req, reply) => reply.status(201).send(await keys.create({ ...req.body, orgId: req.params.orgId, actor: await consoleSession(req, API_KEY_STEP_UP_MS) })),
     );
     app.post<{ Params: { orgId: string; id: string } }>(
       '/v1/orgs/:orgId/api-keys/:id/revoke',

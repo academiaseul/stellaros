@@ -261,7 +261,7 @@ export class KernelService {
    * Proposals of an org, newest first. `needsMe` is true when the round is open, the actor holds a
    * registered key that is a signer on the vault, and has not signed yet.
    */
-  async listProposals(orgId: string, actor: string, limit = 50) {
+  async listProposals(orgId: string, actor: string, walletIds?: string[], limit = 50) {
     await this.requireRole(orgId, actor, ['owner', 'admin', 'approver', 'preparer', 'viewer']);
     const myKeys = new Set((await this.db.query<{ public_key: string }>('SELECT public_key FROM signing_keys WHERE person_id = $1', [actor])).rows.map((r) => r.public_key));
     const rows = await this.db.query<{
@@ -275,10 +275,10 @@ export class KernelService {
          JOIN wallets w ON w.id = p.wallet_id
          JOIN proposal_revisions rv ON rv.proposal_id = p.id AND rv.rev = p.current_rev
          LEFT JOIN LATERAL (SELECT id, state FROM signing_rounds WHERE proposal_id = p.id ORDER BY created_at DESC LIMIT 1) r ON true
-        WHERE p.org_id = $1
+        WHERE p.org_id = $1 AND ($3::uuid[] IS NULL OR p.wallet_id = ANY($3::uuid[]))
         ORDER BY p.created_at DESC
         LIMIT $2`,
-      [orgId, limit],
+      [orgId, limit, walletIds ?? null],
     );
     return rows.rows.map((p) => {
       const signerKeys = new Set(p.observed.signers.map((s) => s.key));
@@ -448,8 +448,15 @@ export class KernelService {
     apiKey?: { id: string; prefix: string };
   }) {
     await this.requireRole(input.orgId, input.actor, ['owner', 'admin', 'preparer', 'approver']);
-    const existing = await this.db.query<{ id: string }>('SELECT id FROM proposals WHERE org_id = $1 AND idempotency_key = $2', [input.orgId, input.idempotencyKey]);
-    if (existing.rows[0]) return this.getProposal(input.orgId, input.actor, existing.rows[0].id);
+    const existing = (await this.db.query<{ id: string; wallet_id: string; api_key_id: string | null }>('SELECT id, wallet_id, api_key_id FROM proposals WHERE org_id = $1 AND idempotency_key = $2', [input.orgId, input.idempotencyKey])).rows[0];
+    if (existing) {
+      // A retry gets its proposal back only when it is the same request: the same vault, made the
+      // same way (the same API key, or a person). Anything else learns nothing about the proposal:
+      // an API key limited to one vault, or without the 'read' scope, must not read through a retry.
+      if (existing.wallet_id !== input.walletId || existing.api_key_id !== (input.apiKey?.id ?? null))
+        throw err('IDEMPOTENCY_KEY_REUSED', 409, 'this Idempotency-Key was already used for another request');
+      return this.getProposal(input.orgId, input.actor, existing.id);
+    }
 
     // Step 2: validation
     const wallet = await this.wallet(input.orgId, input.walletId);
@@ -490,6 +497,15 @@ export class KernelService {
     const intent = { type: 'Payment', walletId: input.walletId, destination: input.destination, asset: input.asset, amount: formatClassic(amountStroops), memo: input.memo ?? null };
 
     return this.db.tx(async (t) => {
+      if (input.apiKey) {
+        // The key was checked before the chain reads above. Check again, holding the row, so a key
+        // revoked in the meantime (revoke() locks the same row) creates nothing, and so does a key
+        // whose creator is no longer an owner or admin.
+        const k = (await t.query<{ revoked_at: unknown; created_by: string }>('SELECT revoked_at, created_by FROM api_keys WHERE id = $1 AND org_id = $2 FOR SHARE', [input.apiKey.id, input.orgId])).rows[0];
+        if (!k || k.revoked_at !== null || k.created_by !== input.actor) throw err('UNAUTHENTICATED', 401, 'API key is not valid');
+        const role = (await t.query<{ role: Role }>('SELECT role FROM memberships WHERE org_id = $1 AND person_id = $2', [input.orgId, input.actor])).rows[0]?.role;
+        if (role !== 'owner' && role !== 'admin') throw err('API_KEY_SCOPE', 403, 'the person who created this API key is no longer an owner or admin');
+      }
       // Step 4: construction, in a lane slot.
       const slot = await this.reserveSlot(t, input.walletId, state.sequence);
       const maxTime = Math.floor(this.now().getTime() / 1000) + (this.deps.roundTtlSeconds ?? 72 * 3600);
