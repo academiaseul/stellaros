@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StellarOS · Transaction Explainer</title>
-<meta name="description" content="Paste a Stellar transaction and see exactly what it does before anyone signs it.">
+<meta name="description" content="Paste a Stellar transaction and see exactly what it does before anyone signs it. Part of StellarOS, open-source treasury infrastructure on Stellar.">
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --ink: #1b1d22; --muted: #5c6370; --line: #e2e2dd;
@@ -23,6 +23,14 @@
   main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
   h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
   .lede { color: var(--muted); margin: 0 0 24px; }
+  .project { margin: -8px 0 24px; }
+  .project p { margin: 0 0 10px; }
+  .links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .links a { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; color: var(--ink); text-decoration: none; }
+  .links a:hover, .links a:focus-visible { border-color: var(--accent); }
+  .links strong { display: block; color: var(--accent); }
+  .links span { color: var(--muted); font-size: 13px; }
+  @media (max-width: 640px) { .links { grid-template-columns: 1fr; } }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
   label { font-weight: 600; display: block; margin-bottom: 6px; }
   textarea { width: 100%; min-height: 120px; font: 13px/1.4 var(--mono); padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
@@ -77,6 +85,14 @@
 <main>
   <h1>StellarOS <span class="sub">Transaction Explainer</span></h1>
   <p class="lede">Paste a Stellar transaction (XDR), a <code>web+stellar:tx</code> link, a transaction hash or an account ID. See exactly what it does, who must sign, and what could go wrong, before anyone signs.</p>
+  <nav class="project" aria-label="The StellarOS project">
+    <p>The Explainer is one part of <strong>StellarOS</strong>, open-source treasury and payment infrastructure for teams on Stellar: approvers sign on their own devices, the network enforces the vault's rules, and every step is in a hash-chained audit log. Testnet only.</p>
+    <div class="links">
+      <a href="https://github.com/academiaseul/stellaros"><strong>Source code</strong><span>The whole project on GitHub, Apache-2.0</span></a>
+      <a href="https://treasury-console-demo.vercel.app/demo/"><strong>Treasury Console demo</strong><span>The full approval flow, in your browser on a simulated network</span></a>
+      <a href="https://github.com/academiaseul/stellaros/blob/main/docs/ARCHITECTURE.md"><strong>Architecture</strong><span>Trust invariants, components and decision records</span></a>
+    </div>
+  </nav>
 
   <section class="panel">
     <label for="input">Transaction XDR, SEP-7 link, transaction hash or account ID</label>
@@ -143,7 +159,7 @@
   <footer>
     This is independent software, not affiliated with, sponsored or endorsed by the Stellar Development Foundation. Stellar is a trademark of the Stellar Development Foundation.
     Open source (Apache-2.0): <a href="https://github.com/academiaseul/stellaros">github.com/academiaseul/stellaros</a>.
-    See the same team's approval flow, built before these hackathons: the <a href="https://treasury-console-demo.vercel.app/demo/">Treasury Console demo</a> (a team proposes a payment, this Explainer reads it, approvers sign on their own devices; it runs in your browser on a simulated network).
+    Treasury Console, the console, the signing page and the payment engine were built before these hackathons and published as open source in December 2026; the README lists what was built during each hackathon.
     Entered in the Build Your Bridge hackathon (December 2026). The first version predates the hackathon, and the code is written with AI assistance; the README has the details.
     Classic operations are decoded by our own rules. Stellar has no dry run for them. Smart-contract calls are shown as far as they can be decoded; Trustless Work escrow calls are recognised by their published interface, and the page reminds you to check the contract ID. Anything not fully explained is marked, and you should not sign it without independent verification.
   </footer>
