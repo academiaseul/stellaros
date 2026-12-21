@@ -638,3 +638,8 @@ section.block { padding-block: var(--section); }
 .sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 600ms var(--ease); }
 .sky.drawn { opacity: 1; }
 @media print { .sky { display: none; } }
+
+/* Hero flow: bright motes streaming along the starlight band, over the still dust. */
+.hero .flow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .hero .flow { display: none; } }
+@media print { .hero .flow { display: none; } }

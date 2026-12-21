@@ -168,15 +168,15 @@ if (plane && motion) {
 // A mouse stirs it: the dust beside the pointer gives way and lights up, then drifts back home. Nothing
 // stirs on a touch screen, with reduced motion or while the visitor has paused the hero's animation,
 // and nothing runs while the pointer rests or is away.
+type Pt = [number, number];
+/** Ribbons in hero-relative units (0..1 across, 0..1 down): a cubic curve, its width and its share. */
+const RIBBONS: { p: [Pt, Pt, Pt, Pt]; width: number; share: number }[] = [
+  { p: [[-0.06, 0.62], [0.12, 0.3], [0.3, 0.06], [0.62, -0.02]], width: 0.13, share: 0.5 }, // up from the left, over the top
+  { p: [[0.52, -0.04], [0.82, 0.04], [1.0, 0.1], [1.08, 0.58]], width: 0.11, share: 0.36 }, // over the top right, down the right edge
+];
 const dust = $<HTMLCanvasElement>('canvas.dust');
 const hero = dust?.parentElement;
 if (dust && hero) {
-  type Pt = [number, number];
-  /** Ribbons in hero-relative units (0..1 across, 0..1 down): a cubic curve, its width and its share. */
-  const RIBBONS: { p: [Pt, Pt, Pt, Pt]; width: number; share: number }[] = [
-    { p: [[-0.06, 0.62], [0.12, 0.3], [0.3, 0.06], [0.62, -0.02]], width: 0.13, share: 0.5 }, // up from the left, over the top
-    { p: [[0.52, -0.04], [0.82, 0.04], [1.0, 0.1], [1.08, 0.58]], width: 0.11, share: 0.36 }, // over the top right, down the right edge
-  ];
   /** How much dust shows behind each part of the hero (1 = all of it). */
   const QUIET: [string, number][] = [
     ['.hero h1', 0.55],
@@ -198,10 +198,10 @@ if (dust && hero) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const lively = () => fine.matches && !still.matches;
   const G = 32; // the stirring grid: CSS px per cell
-  const REACH = 120; // the pointer pushes the dust within this many CSS px of its path
+  const REACH = 150; // the pointer pushes the dust within this many CSS px of its path
   const LIGHT = 130; // and lights the dust within this many CSS px of the light
   const DRIFT = 30; // no particle strays further from home (the repaint margin counts on it)
-  const PUSH = 0.45; // the outward push on dust whose home is right beside the pointer, CSS px per step, per step
+  const PUSH = 0.7; // the outward push on dust whose home is right beside the pointer, CSS px per step, per step
   const DRAG = 0.08; // the share of the pointer's movement passed on to the dust right beside it
   const SPRING = 0.02; // the pull home, per CSS px away
   const DAMP = 0.8; // the speed a particle keeps from one step to the next
@@ -941,4 +941,132 @@ if (dust && hero) {
   motion?.addEventListener('click', later);
   addEventListener('load', layout);
   layout();
+}
+
+// Hero flow: a few hundred bright motes stream along the starlight ribbons, each in its own lane and
+// at its own speed, with a short trail. They bend around the pointer and brighten near it; on a touch
+// screen they flow on their own. Nothing runs with reduced motion, while the hero's animation is
+// paused, while the hero is off screen or while the tab is hidden.
+if (dust && hero) {
+  const flow = document.createElement('canvas');
+  flow.className = 'flow';
+  flow.setAttribute('aria-hidden', 'true');
+  dust.after(flow);
+  const ctx = flow.getContext('2d');
+  const tones = ['143,214,255', '79,184,245', '255,230,191'];
+  type Mote = { r: number; t: number; lane: number; speed: number; size: number; tone: number; a: number; bx: number; by: number; px: number; py: number };
+  let motes: Mote[] = [];
+  let w = 0;
+  let h = 0;
+  let visible = true;
+  let frame = 0;
+  let last = 0;
+  let pointer: { x: number; y: number } | null = null;
+  let seed = 0xf10a;
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  const off = () => reduced() || !!plane?.classList.contains('held') || !visible || document.hidden;
+  /** Point and unit normal on ribbon r at t (0..1), in CSS px. */
+  const at = (r: number, t: number) => {
+    const [[ax, ay], [bx, by], [cx, cy], [dx, dy]] = RIBBONS[r]!.p;
+    const m = 1 - t;
+    const x = (m * m * m * ax + 3 * m * m * t * bx + 3 * m * t * t * cx + t * t * t * dx) * w;
+    const y = (m * m * m * ay + 3 * m * m * t * by + 3 * m * t * t * cy + t * t * t * dy) * h;
+    const tx = (3 * m * m * (bx - ax) + 6 * m * t * (cx - bx) + 3 * t * t * (dx - cx)) * w;
+    const ty = (3 * m * m * (by - ay) + 6 * m * t * (cy - by) + 3 * t * t * (dy - cy)) * h;
+    const len = Math.hypot(tx, ty) || 1;
+    return { x, y, nx: -ty / len, ny: tx / len, len };
+  };
+  const layout = () => {
+    w = hero.clientWidth;
+    h = hero.clientHeight;
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    flow.width = Math.round(w * ratio);
+    flow.height = Math.round(h * ratio);
+    ctx?.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const unit = Math.min(w, h * 1.5);
+    const count = Math.round(Math.min(420, Math.max(120, (w * h) / 3200)));
+    seed = 0xf10a;
+    motes = Array.from({ length: count }, () => {
+      const r = rand() < 0.55 ? 0 : 1;
+      const lane = (rand() + rand() + rand() - 1.5) * RIBBONS[r]!.width * unit * 0.9;
+      const p = at(r, rand());
+      return { r, t: rand(), lane, speed: 22 + rand() * 46, size: rand() < 0.12 ? 1.8 : 0.9 + rand() * 0.6, tone: rand() < 0.1 ? 2 : rand() < 0.5 ? 1 : 0, a: 0.35 + rand() * 0.5, bx: 0, by: 0, px: p.x, py: p.y };
+    });
+  };
+  const step = (now: number) => {
+    frame = 0;
+    if (!ctx) return;
+    if (off()) {
+      ctx.clearRect(0, 0, w, h);
+      last = 0;
+      return;
+    }
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+    last = now;
+    // Trails: fade what was drawn instead of clearing it.
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const m of motes) {
+      const p0 = at(m.r, m.t);
+      m.t += (m.speed * dt) / p0.len;
+      if (m.t > 1) {
+        m.t -= 1;
+        const s = at(m.r, m.t);
+        m.px = s.x + s.nx * m.lane;
+        m.py = s.y + s.ny * m.lane;
+      }
+      const p = at(m.r, m.t);
+      let x = p.x + p.nx * m.lane;
+      let y = p.y + p.ny * m.lane;
+      let glow = 1;
+      if (pointer) {
+        // Part around the pointer (a lens) and light up beside it.
+        const dx = x - pointer.x;
+        const dy = y - pointer.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < 170) {
+          const k = (1 - d / 170) ** 2;
+          m.bx += ((dx / d) * 60 * k - m.bx) * 0.12;
+          m.by += ((dy / d) * 60 * k - m.by) * 0.12;
+          glow = 1 + 2.2 * k;
+        } else {
+          m.bx *= 0.94;
+          m.by *= 0.94;
+        }
+      } else {
+        m.bx *= 0.94;
+        m.by *= 0.94;
+      }
+      x += m.bx;
+      y += m.by;
+      // Brightest mid-ribbon, fading at both ends so motes never pop in or out.
+      const edge = Math.min(1, m.t * 6, (1 - m.t) * 6);
+      const a = Math.min(1, m.a * glow * edge);
+      ctx.strokeStyle = `rgba(${tones[m.tone]},${a.toFixed(3)})`;
+      ctx.lineWidth = m.size;
+      ctx.beginPath();
+      ctx.moveTo(m.px, m.py);
+      ctx.lineTo(x, y);
+      ctx.stroke();
+      m.px = x;
+      m.py = y;
+    }
+    frame = requestAnimationFrame(step);
+  };
+  const start = () => { if (!frame && !off()) frame = requestAnimationFrame(step); };
+  new IntersectionObserver(([e]) => { visible = !!e?.isIntersecting; start(); }).observe(hero);
+  document.addEventListener('visibilitychange', start);
+  motion?.addEventListener('click', () => requestAnimationFrame(() => (off() ? ctx?.clearRect(0, 0, w, h) : start())));
+  hero.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const b = hero.getBoundingClientRect();
+    pointer = { x: e.clientX - b.left, y: e.clientY - b.top };
+  });
+  hero.addEventListener('pointerleave', () => { pointer = null; });
+  let resize = 0;
+  addEventListener('resize', () => { clearTimeout(resize); resize = window.setTimeout(layout, 150); });
+  layout();
+  start();
 }
