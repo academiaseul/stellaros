@@ -8,7 +8,8 @@
     "start": "tsx src/main.ts",
     "start:prod": "tsx src/server.ts",
     "demo": "npm run build -w @stellaros/console && tsx src/demo.ts",
-    "demo-testnet": "tsx src/demo-testnet.ts"
+    "demo-testnet": "tsx src/demo-testnet.ts",
+    "docs:api": "tsx scripts/docs.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

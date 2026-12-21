@@ -445,7 +445,9 @@ async function vaultSetupFlow(setup: string) {
         try {
           built = await call('POST', '/v1/vault-setup/build');
         } catch (e) {
-          if ((e as { code?: string }).code !== 'ACCOUNT_NOT_FOUND') throw e;
+          // ACCOUNT_NOT_FOUND: what servers answered before the code was renamed.
+          const code = (e as { code?: string }).code;
+          if (code !== 'ACCOUNT_NOT_READY' && code !== 'ACCOUNT_NOT_FOUND') throw e;
           await new Promise((r) => setTimeout(r, 2000));
         }
       }
