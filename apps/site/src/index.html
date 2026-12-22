@@ -334,7 +334,7 @@
             <ul>
               <li><span class="st now">Now</span><span>The console for preparers, approvers, owners and auditors</span></li>
               <li><span class="st now">Now</span><span>A separate signing page that re-decodes every transaction on the device</span></li>
-              <li><span class="st next">Roadmap</span><span>Your ERP and payout tools through partner API access</span></li>
+              <li><span class="st now">Now</span><span>API keys for your own systems, such as an ERP or a payout tool: a key proposes and reads payments and can never sign. You run the server yourself; there is no hosted service yet</span></li>
             </ul>
           </div>
           <div class="arch-panel" role="tabpanel" id="arch-plane" aria-labelledby="layer-plane" tabindex="0" data-panel="plane">
@@ -356,7 +356,8 @@
               <li><span class="st now">Now</span><span>Transaction Explainer and a hash-chained audit log with a verifier</span></li>
               <li><span class="st now">Now</span><span>Vault state (signers, thresholds, sequence) read from every configured RPC provider and compared; any disagreement stops the payment</span></li>
               <li><span class="st next">Roadmap</span><span>A second, independent RPC provider for the pilot</span></li>
-              <li><span class="st next">Roadmap</span><span>Screening, history indexing, notifications and webhooks</span></li>
+              <li><span class="st now">Now</span><span>Signed webhooks that tell your server when a payment moves</span></li>
+              <li><span class="st next">Roadmap</span><span>Screening, history indexing and email notifications</span></li>
             </ul>
           </div>
           <div class="arch-panel" role="tabpanel" id="arch-network" aria-labelledby="layer-network" tabindex="0" data-panel="network" hidden>
@@ -401,25 +402,26 @@
         <div class="head flush">
           <span class="eyebrow"><b>08</b> · Developers</span>
           <h2 id="dev-title">Build on infrastructure, <em>not complexity.</em></h2>
-          <p>One call creates a payment proposal: the control plane validates it, builds the transaction, explains it and opens a signing round for your approvers. Today our console makes this call; API keys for your own systems are on the roadmap.</p>
+          <p>One call creates a payment proposal: the control plane validates it, builds the transaction, explains it and opens a signing round for your approvers. Our console makes this call, and your own systems can too, with an API key. A key proposes and reads payments; it can never sign, approve or submit one. Signed webhooks tell your server when a payment moves.</p>
         </div>
         <ul>
           <li>{{icon:layers}}<span>One versioned API: the same one our console and signing page use.</span></li>
           <li>{{icon:check}}<span>Every payment proposal carries an idempotency key, so a retried request returns the original proposal instead of creating a second payment.</span></li>
-          <li>{{icon:file-search}}<span>Try the decoder behind every explanation in the public <a class="link-arrow" href="{{EXPLAINER_URL}}">Transaction Explainer {{icon:arrow-up-right}}</a>. We plan to publish its source under Apache-2.0.</span></li>
+          <li>{{icon:file-search}}<span>Try the decoder behind every explanation in the public <a class="link-arrow" href="{{EXPLAINER_URL}}">Transaction Explainer {{icon:arrow-up-right}}</a>. Its source is public under Apache-2.0.</span></li>
         </ul>
         <div class="cta-row">
           <a class="btn btn-primary" href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contact the team {{icon:arrow-right}}</a>
           <a class="btn" href="{{HOW_URL}}">How it works {{icon:arrow-up-right}}</a>
         </div>
-        <p class="placeholder-note">Preview of API v1 as our console uses it. API keys and public documentation are not available yet.</p>
+        <p class="placeholder-note">API v1, on testnet. API keys, signed webhooks, the API reference and a TypeScript SDK are in the <a href="https://github.com/academiaseul/stellaros/blob/main/docs/API_KEYS.md">public repository</a>. There is no hosted service yet: you run the server yourself.</p>
       </div>
       <div class="code">
         <div class="code-bar"><span>POST /v1/orgs/:orgId/proposals</span><button class="copy-btn" type="button" data-copy="code-request" aria-label="Copy the request">Copy request</button><span class="sr" role="status" id="copy-status"></span></div>
 <pre id="code-sample" tabindex="0" role="region" aria-label="Example API request and response"><code id="code-request"><span class="c"># Request shape of API v1 (testnet).</span>
-<span class="c"># Our console makes this call today;</span>
-<span class="c"># Server API keys are on the roadmap.</span>
+<span class="c"># Our console makes this call; your own</span>
+<span class="c"># systems make it with an API key.</span>
 curl -X POST "$API/v1/orgs/$ORG/proposals" \
+  -H <span class="s">"authorization: Bearer $API_KEY"</span> \
   -H <span class="s">'content-type: application/json'</span> \
   -H <span class="s">"idempotency-key: $(uuidgen)"</span> \
   -d <span class="s">'{
