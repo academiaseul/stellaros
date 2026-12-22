@@ -263,7 +263,7 @@ function transactionText(e: Explanation, v: ReturnType<typeof verdictFor>, input
     out.push(...factLines(onLedger ? checks.findings.map(asToday) : checks.findings));
     for (const a of checks.signing) {
       out.push(`  ${a.address}`);
-      out.push(`    ${signingLine(a, checks.network)}`);
+      out.push(`    ${signingLine(a, checks.network, !!onLedger)}`);
       out.push(...factLines(a.facts, '    '));
     }
   } else if (input.kind !== 'hash') out.push('', 'Account checks: not run (add --check-accounts; it goes online).');

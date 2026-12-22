@@ -147,7 +147,7 @@ function accounts(e: Explanation, src: Shown) {
     for (const f of c.findings) box.append(factLine(src.onLedger ? asToday(f) : f));
     for (const a of c.signing) {
       const block = el('div', { class: 'acct' }, el('h3', {}, a.address));
-      block.append(el('p', { class: 'hint' }, signingLine(a, net)));
+      block.append(el('p', { class: 'hint' }, signingLine(a, net, !!src.onLedger)));
       for (const f of a.facts) block.append(factLine(f));
       box.append(block);
     }

@@ -635,9 +635,9 @@ describe('checking the accounts of a transaction', () => {
 
   describe('what earlier operations of the same transaction set up', () => {
     const without = (...drop: string[]) => world({}, drop);
-    const run = async (ops: xdr.Operation[], ledger: Ledger) => {
+    const run = async (ops: xdr.Operation[], ledger: Ledger, recorded = false) => {
       const x = txXdr('100', ops);
-      const c = await checkAccounts(explain({ xdr: x, network: 'testnet' }), 'testnet', { fetch: both(ledger), servers });
+      const c = await checkAccounts(explain({ xdr: x, network: 'testnet' }), 'testnet', { fetch: both(ledger), servers, recorded });
       return { c, codes: codesWith(x, c.context), text: lines(c) };
     };
     const create = (n: number) => Operation.createAccount({ destination: G(n), startingBalance: '5' });
@@ -650,6 +650,11 @@ describe('checking the accounts of a transaction', () => {
       expect(c.findings.filter((f) => f.severity === 'danger')).toEqual([]);
       expect(c.context.destinations).toEqual([{ address: G(2), exists: true, trustlines: [], memoRequired: false }]);
       expect(codes).not.toContain('DESTINATION_NOT_FOUND');
+      // Already on the ledger, and the account is gone today: what the transaction did is in the past.
+      const past = await run([create(2), xlmTo(2)], without(accountKey(G(2)), trustlineKey(G(2), 'USD', G(5))), true);
+      expect(past.text).toContain(`info: Destination ${G(2)} does not exist on the ledger today; this transaction created it (operation 1) before paying it.`);
+      expect(past.text).not.toMatch(/ yet|creates it/);
+      expect(past.c.findings.filter((f) => f.severity !== 'info')).toEqual([]);
     });
     it('created only after the payment: it still fails', async () => {
       const { c, codes, text } = await run([xlmTo(2), create(2)], without(accountKey(G(2)), trustlineKey(G(2), 'USD', G(5))));
@@ -665,6 +670,10 @@ describe('checking the accounts of a transaction', () => {
       const made = ok.c.signing.find((a) => a.address === G(2))!;
       expect(made).toMatchObject({ state: undefined, createdByOp: 0, facts: [] });
       expect(signingLine(made, 'testnet')).toBe('Signs for this transaction. Does not exist on testnet yet; this transaction creates it (operation 1).');
+      const past = await run([create(2), Operation.changeTrust({ asset: USD(5), source: G(2) })], ledger, true);
+      expect(past.text).toContain(`info: Account ${G(2)} does not exist on the ledger today; this transaction created it (operation 1) before it was first used (operation 2).`);
+      expect(past.text).not.toMatch(/ yet|creates it/);
+      expect(signingLine(past.c.signing.find((a) => a.address === G(2))!, 'testnet', true)).toBe('Signs for this transaction. Does not exist on testnet today; this transaction created it (operation 1).');
       const late = await run([Operation.changeTrust({ asset: USD(5), source: G(2) }), create(2)], ledger);
       expect(late.text).toContain(`danger: Account ${G(2)} does not exist on testnet, so it cannot sign or pay: the transaction will fail.`);
     });
@@ -679,6 +688,8 @@ describe('checking the accounts of a transaction', () => {
       expect(c.context.destinations![0]!.trustlines).toEqual([`USD:${G(5)}`]);
       expect(codes).not.toContain('DESTINATION_NO_TRUSTLINE');
       expect(c.findings.filter((f) => f.severity === 'danger')).toEqual([]);
+      const past = await run(ops, without(trustlineKey(G(2), 'USD', G(5))), true);
+      expect(past.text).toContain(`info: Destination ${G(2)} has no trustline for USD today; this transaction created one (operation 1) before the payment.`);
       const late = await run([usdTo(2), Operation.changeTrust({ asset: USD(5), source: G(2) })], without(trustlineKey(G(2), 'USD', G(5))));
       expect(late.codes).toContain('DESTINATION_NO_TRUSTLINE');
     });
@@ -703,6 +714,7 @@ describe('checking the accounts of a transaction', () => {
       const ok = await run([allow, usdTo(2)], frozen);
       expect(ok.text).toContain(`info: Destination ${G(2)}'s trustline for USD is not authorised yet; this transaction authorises it (operation 1) before the payment.`);
       expect(ok.text).not.toMatch(/has not authorised it/);
+      expect((await run([allow, usdTo(2)], frozen, true)).text).toContain(`info: Destination ${G(2)}'s trustline for USD is not authorised today; this transaction authorised it (operation 1) before the payment.`);
       expect((await run([usdTo(2), allow], frozen)).text).toMatch(/danger: .*has not authorised it/);
       // The older operation for the same thing.
       const old = await run([Operation.allowTrust({ trustor: G(2), assetCode: 'USD', authorize: true, source: G(5) }), usdTo(2)], frozen);
@@ -803,12 +815,6 @@ describe('checking the accounts of a transaction', () => {
       it('says neither of a transaction that is already on the ledger: the account it created exists because of it', async () => {
         const c = await checkAccounts(tx('100', [create(2), mergeInto(9)]), 'testnet', { fetch: both(world()), servers, recorded: true });
         expect(c.findings).toEqual([]);
-      });
-      it('a recorded transaction that created a destination now gone says so as today\'s state, not "yet"', async () => {
-        // Destination G(2) was created by this transaction but does not exist on the ledger today.
-        const c = await checkAccounts(tx('100', [create(2), xlmTo(2)]), 'testnet', { fetch: both(without(accountKey(G(2)), trustlineKey(G(2), 'USD', G(5)))), servers, recorded: true });
-        expect(c.findings.filter((f) => f.severity === 'danger')).toEqual([]);
-        expect(lines(c)).toContain(`info: Destination ${G(2)} does not exist on the ledger today; this transaction created it (operation 1) before paying it.`);
       });
     });
   });
