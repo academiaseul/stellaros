@@ -263,7 +263,7 @@ function transactionText(e: Explanation, v: ReturnType<typeof verdictFor>, input
     out.push(...factLines(onLedger ? checks.findings.map(asToday) : checks.findings));
     for (const a of checks.signing) {
       out.push(`  ${a.address}`);
-      out.push(`    ${signingLine(a, checks.network, !!onLedger)}`);
+      out.push(`    ${signingLine(a, checks.network, onLedger?.status)}`);
       out.push(...factLines(a.facts, '    '));
     }
   } else if (input.kind !== 'hash') out.push('', 'Account checks: not run (add --check-accounts; it goes online).');
@@ -398,7 +398,7 @@ export async function run(argv: string[], io: RunIO): Promise<RunResult> {
     let checks: AccountChecks | undefined;
     if (o['check-accounts']) {
       const first = e;
-      checks = await online(`Could not check the accounts on ${network}`, () => checkAccounts(first, network, { ...read(), recorded: !!onLedger, now }));
+      checks = await online(`Could not check the accounts on ${network}`, () => checkAccounts(first, network, { ...read(), recorded: onLedger?.status, now }));
       e = explainWith(checks.context);
     }
     let priced: Priced | undefined;

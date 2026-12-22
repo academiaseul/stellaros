@@ -147,7 +147,7 @@ function accounts(e: Explanation, src: Shown) {
     for (const f of c.findings) box.append(factLine(src.onLedger ? asToday(f) : f));
     for (const a of c.signing) {
       const block = el('div', { class: 'acct' }, el('h3', {}, a.address));
-      block.append(el('p', { class: 'hint' }, signingLine(a, net, !!src.onLedger)));
+      block.append(el('p', { class: 'hint' }, signingLine(a, net, src.onLedger?.status)));
       for (const f of a.facts) block.append(factLine(f));
       box.append(block);
     }
@@ -164,7 +164,7 @@ function accounts(e: Explanation, src: Shown) {
     button.disabled = true;
     button.textContent = 'Asking two servers…';
     try {
-      const checks = await checkAccounts(e, net, { fetch: fetchJson, signal: AbortSignal.timeout(25_000), recorded: !!src.onLedger });
+      const checks = await checkAccounts(e, net, { fetch: fetchJson, signal: AbortSignal.timeout(25_000), recorded: src.onLedger?.status });
       if (id !== shown) return;
       render(explain({ xdr: src.xdr, network: net, context: checks.context }), { ...src, checks });
     } catch (err) {

@@ -409,10 +409,13 @@ export interface AccountChecks {
   latestLedger?: number;
 }
 
-/** The one line that says what a signing account is read for and whether it exists. The page and the command line both print it. `recorded`: the transaction is already on the ledger, so what it created is in the past. */
-export function signingLine(a: AccountChecks['signing'][number], network: Net, recorded = false): string {
+/** How a transaction that is already on the ledger ended. A failed one changed nothing but the fee and the sequence number. */
+export type Recorded = 'SUCCESS' | 'FAILED';
+
+/** The one line that says what a signing account is read for and whether it exists. The page and the command line both print it. `recorded`: how the transaction ended, when it is already on the ledger. */
+export function signingLine(a: AccountChecks['signing'][number], network: Net, recorded?: Recorded): string {
   const role = a.role === 'signs' ? 'Signs for this transaction.' : a.role === 'pays the fee' ? 'Pays the fee for this transaction (fee-bump) and signs for that.' : 'Signs for this transaction and pays its fee (fee-bump).';
-  if (!a.state) return `${role} ${a.createdByOp !== undefined ? (recorded ? `Does not exist on ${network} today; this transaction created it (operation ${a.createdByOp + 1}).` : `Does not exist on ${network} yet; this transaction creates it (operation ${a.createdByOp + 1}).`) : `Does not exist on ${network}.`}`;
+  if (!a.state) return `${role} ${a.createdByOp !== undefined ? (recorded === 'FAILED' ? `Does not exist on ${network} today; this transaction would have created it (operation ${a.createdByOp + 1}), but it failed.` : recorded ? `Does not exist on ${network} today; this transaction created it (operation ${a.createdByOp + 1}).` : `Does not exist on ${network} yet; this transaction creates it (operation ${a.createdByOp + 1}).`) : `Does not exist on ${network}.`}`;
   return `${role} Balance ${a.state.balance} XLM · thresholds low ${a.state.thresholds.low}, medium ${a.state.thresholds.medium}, high ${a.state.thresholds.high} · ${a.state.signers.length} key(s) with weight.`;
 }
 
@@ -473,7 +476,7 @@ function sequenceFinding(e: Explanation, account: bigint, now: number, latestLed
 /**
  * Read everything the transaction touches and turn it into context for the Explainer, the signer
  * facts for each signing account, and the findings only this step can make.
- * `recorded` is true for a transaction that is already on the ledger: its sequence number is then
+ * `recorded` is how a transaction that is already on the ledger ended: its sequence number is then
  * used by definition, and the state read is today's, not the state when it was recorded.
  * `now` is Unix seconds, for the transaction's time limits (default: the system clock).
  *
@@ -483,7 +486,7 @@ function sequenceFinding(e: Explanation, account: bigint, now: number, latestLed
  * account closed, the trustline removed, the authorisation withdrawn) counts as gone: the state
  * that matters for an operation is the last one before it.
  */
-export async function checkAccounts(e: Explanation, network: Net, opts: ReadOptions & { recorded?: boolean; now?: number }): Promise<AccountChecks> {
+export async function checkAccounts(e: Explanation, network: Net, opts: ReadOptions & { recorded?: Recorded | undefined; now?: number }): Promise<AccountChecks> {
   const plan = planChecks(e);
   const keys = [
     ...plan.signing.map(accountKey),
@@ -506,8 +509,9 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
   const find = (severity: Fact['severity'], text: string) => void (findings.some((f) => f.text === text) || findings.push({ severity, text }));
   const src = baseOf(e.envelope.source);
   const ifSubmitted = opts.recorded ? ' if submitted now (it may have been closed since)' : '';
-  /** A note on what an earlier operation sets up: still to come, or in the past for a recorded transaction (the ledger read is today's). */
-  const setUp = (toCome: string, past: string) => find('info', opts.recorded ? past : toCome);
+  /** A note on what an earlier operation sets up: still to come, done (a recorded transaction), or not done (a recorded one that failed). The ledger read is today's. */
+  const setUp = (toCome: string, today: string, done: string, when: string) =>
+    find('info', !opts.recorded ? toCome : opts.recorded === 'FAILED' ? `${today}; this transaction would have ${done} ${when}, but it failed.` : `${today}; this transaction ${done} ${when}.`);
   const signing = plan.signing.map((address): AccountChecks['signing'][number] => {
     const state = account(address);
     const signsInside = address === src || e.thresholds.some((t) => t.account === address);
@@ -525,7 +529,9 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
         createdByOp = lastBefore(effects.accounts.get(address), uses[0]!)!.index;
         setUp(
           `Account ${address} does not exist yet; this transaction creates it (operation ${createdByOp + 1}) before it is first used (operation ${uses[0]! + 1}).`,
-          `Account ${address} does not exist on the ledger today; this transaction created it (operation ${createdByOp + 1}) before it was first used (operation ${uses[0]! + 1}).`,
+          `Account ${address} does not exist on the ledger today`,
+          'created it',
+          `(operation ${createdByOp + 1}) before it was first used (operation ${uses[0]! + 1})`,
         );
       }
       const bad = uses.find((i) => !existsAt(address, i));
@@ -570,7 +576,9 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
       const createdBy = lastBefore(effects.accounts.get(d.address), mine[0]!.index)!;
       setUp(
         `Destination ${d.address} does not exist yet; this transaction creates it (operation ${createdBy.index + 1}) before paying it.`,
-        `Destination ${d.address} does not exist on the ledger today; this transaction created it (operation ${createdBy.index + 1}) before paying it.`,
+        `Destination ${d.address} does not exist on the ledger today`,
+        'created it',
+        `(operation ${createdBy.index + 1}) before paying it`,
       );
     }
     const memo = got.get(dataKey(d.address, 'config.memo_required'));
@@ -625,13 +633,17 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
         if (opened !== undefined)
           setUp(
             `Destination ${d.address} has no trustline for ${a.code} yet; this transaction creates it (operation ${opened + 1}) before the payment.`,
-            `Destination ${d.address} ${held ? 'has a' : 'has no'} trustline for ${a.code} today; this transaction created one (operation ${opened + 1}) before the payment.`,
+            `Destination ${d.address} ${held ? 'has a' : 'has no'} trustline for ${a.code} today`,
+            'created one',
+            `(operation ${opened + 1}) before the payment`,
           );
         if (auth) {
           if (opened === undefined && allowed !== undefined && !heldAuthorised)
             setUp(
               `Destination ${d.address}'s trustline for ${a.code} is not authorised yet; this transaction authorises it (operation ${allowed + 1}) before the payment.`,
-              `Destination ${d.address}'s trustline for ${a.code} is not authorised today; this transaction authorised it (operation ${allowed + 1}) before the payment.`,
+              `Destination ${d.address}'s trustline for ${a.code} is not authorised today`,
+              'authorised it',
+              `(operation ${allowed + 1}) before the payment`,
             );
         } else if (denied !== undefined)
           find('danger', `Destination ${d.address}'s trustline for ${a.code} loses its authorisation in this transaction (operation ${denied + 1}) before the payment (operation ${p.index + 1}): the payment will fail.`);
