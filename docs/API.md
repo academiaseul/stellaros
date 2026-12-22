@@ -10,6 +10,15 @@ Errors always have the shape `{ "error": { "code": "…", "message": "…" } }`.
 
 Independent project: not affiliated with, sponsored or endorsed by the Stellar Development Foundation.
 
+## Before the first call
+
+- **Try it on your own computer.** `npm run demo -w @stellaros/api` starts a server with a made-up chain and the console at `http://127.0.0.1:8788`. Sign-in links are printed to its log. No Stellar network is contacted; a webhook address you add there is really called.
+- **Get an API key.** Sign in to the console as an owner or admin and open **Developers**. The key is shown once.
+- **`orgId` is your organisation’s id.** The Developers screen shows it; a signed-in person can also read it from `GET /v1/me`.
+- **One open payment per vault.** While a payment is collecting signatures on a vault, proposing another one there answers `409 LANE_FULL`. An API key cannot clear it: approvers finish or reject the first payment, an owner or admin cancels it in the console, or it expires (72 hours unless the server is set otherwise).
+- **`Idempotency-Key`.** The same key with the same payment, from the same API key, answers with the original proposal. The same key with a different payment or vault, from another API key or from a person answers `409 IDEMPOTENCY_KEY_REUSED`. No second payment is made either way.
+- **States of a proposal.** The API returns `SIGNING`, `READY_TO_SUBMIT`, `SUBMITTED`, `CONFIRMED`, `FAILED_ONCHAIN`, `BLOCKED`, `REJECTED`, `EXPIRED`, `STALE`, `CANCELLED`. The steps before signing happen inside the propose call and are never returned. `CONFIRMED`, `FAILED_ONCHAIN`, `BLOCKED`, `REJECTED`, `EXPIRED`, `CANCELLED` and `STALE` do not change again; only `CONFIRMED` means paid. `STALE` means the vault’s sequence number was used by another transaction: nothing was paid, so propose the payment again with a new `Idempotency-Key`.
+
 The same reference as an OpenAPI 3.1 document: [`openapi.json`](openapi.json), also served by every server at `GET /v1/openapi.json`. How API keys work: [API_KEYS.md](API_KEYS.md).
 
 ## For programs: the routes that take an API key
@@ -50,7 +59,7 @@ Builds the transaction, explains it and opens a signing round. Nothing is signed
 | `asset.code` | yes | string, 1 to 12 characters |
 | `asset.issuer` | no | Stellar public key (G…) |
 | `amount` | yes | decimal string, such as `"12.5"` (never a JSON number) |
-| `memo` | no | string, at most 28 characters |
+| `memo` | no | string, at most 28 characters. Also at most 28 bytes of UTF-8: a letter with an accent takes 2 bytes and an emoji 4. Over 28 characters answers `BAD_REQUEST`; within 28 characters but over 28 bytes answers `MEMO_TOO_LONG`. |
 
 | Answer field | Meaning |
 | --- | --- |

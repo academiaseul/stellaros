@@ -24,6 +24,8 @@ const stellaros = new StellarOS({
 
 Printing or logging the client shows the key's prefix only. No error the client throws holds the key, even if something in front of the API echoes it back. A redirect is never followed, so the key is not sent on to another host; the call fails with `UNEXPECTED_RESPONSE`.
 
+To try it on your own computer, `npm run demo -w @stellaros/api` starts a server with a made-up chain and the console at `http://127.0.0.1:8788` (sign-in links are printed to its log; no Stellar network is contacted). Sign in as an owner or admin and open **Developers**: it shows the organisation's id and creates an API key. Use `baseUrl: 'http://127.0.0.1:8788'`.
+
 ## Propose a payment and follow it
 
 ```ts
@@ -48,7 +50,9 @@ if (done.state === 'CONFIRMED') console.log('paid');
 ```
 
 - **`amount` is a string.** A JavaScript number is refused before anything is sent: floats cannot hold money exactly.
-- **`idempotencyKey` is required**, 8 to 128 characters. Sending the same key again answers with the same proposal and never makes a second payment. Use an id your system already has (an invoice or payout id) and store it before you call, so a crash and a retry reuse it. `newIdempotencyKey()` makes a random one when you have none.
+- **`idempotencyKey` is required**, 8 to 128 characters. Sending the same key again with the same payment, from the same API key, answers with the same proposal and never makes a second payment. The same key with a different payment or vault, or from another API key or a person, is refused with `409 IDEMPOTENCY_KEY_REUSED`. Use an id your system already has (an invoice or payout id) and store it before you call, so a crash and a retry reuse it. `newIdempotencyKey()` makes a random one when you have none.
+- **One open payment per vault.** While a payment is collecting signatures on a vault, proposing another one there is refused with `409 LANE_FULL`. An API key cannot clear it: approvers finish or reject the first payment, an owner or admin cancels it in the console, or it expires (72 hours unless the server is set otherwise).
+- **`memo` is at most 28 characters and at most 28 bytes**: a letter with an accent takes 2 bytes. Over 28 characters is refused with `BAD_REQUEST`; within 28 characters but over 28 bytes, with `MEMO_TOO_LONG`.
 - **Proposing moves nothing.** The answer is the proposal and what its transaction would do. The payment happens only when enough approvers have signed.
 - **`waitUntilFinal`** reads the proposal every 3 seconds until it is `CONFIRMED`, `FAILED_ONCHAIN`, `BLOCKED`, `REJECTED`, `EXPIRED`, `CANCELLED` or `STALE`, and returns it; check `state`. Only `CONFIRMED` means paid. `STALE` means the vault's sequence number was used by another transaction: this payment's transaction can no longer run and nothing was paid, so propose it again with a new idempotency key. A read that fails for a passing reason (no answer, a `429`, a `502`, `503` or `504`) does not end the wait; any other error does. After 10 minutes (or `timeoutMs`) it throws `StellarOSWaitTimeoutError`. That cancels nothing: people may still be signing. With webhooks you do not need to wait like this.
 

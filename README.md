@@ -157,7 +157,7 @@ The library (`packages/explainer`) does more when a program passes it account de
 
 With account checks (above) the website now supplies the first two, and the issuer's freeze and clawback settings from the issuer's own account. Its asset registry is two entries long (Circle's USDC and EURC on mainnet): look-alikes of those two are flagged, and every other issuer is marked "not verified", which is not a judgement of the asset.
 
-The output is regression-tested against a **golden corpus** of 22 transactions in `packages/explainer/corpus/`. Any change in an explanation fails the tests until it is reviewed.
+The output is regression-tested against a **golden corpus** of 24 transactions in `packages/explainer/corpus/`. Any change in an explanation fails the tests until it is reviewed.
 
 ## Where it fits: Treasury Console
 
