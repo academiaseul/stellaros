@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Spanish translation of src/index.html (English fingerprint ef1ef316603a0e38). Same structure as the English page, other words: the build compares the two (translations.ts) and fails when the English page changes until this page says the same again and records the new fingerprint. Neutral Latin American Spanish, "tú". The demo and the Explainer stay in English. -->
+<!-- Spanish translation of src/index.html (English fingerprint 5e50d2d5c570110b). Same structure as the English page, other words: the build compares the two (translations.ts) and fails when the English page changes until this page says the same again and records the new fingerprint. Neutral Latin American Spanish, "tú". The demo and the Explainer stay in English. -->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -9,7 +9,7 @@
 <meta name="description" content="Aprobaciones en equipo para pagos en stablecoins y XLM en Stellar: mira exactamente qué hace un pago y apruébalo en tus propios dispositivos. No guardamos ninguna clave de tus fondos. Vista previa en testnet.">
 <link rel="canonical" href="{{SITE_URL}}es/">
 {{ALTERNATES}}
-<meta name="theme-color" content="#05070b">
+<meta name="theme-color" content="#070a12">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{SITE_URL}}es/">
 <meta property="og:site_name" content="{{BRAND}}">
@@ -20,10 +20,11 @@
 <meta property="og:image" content="{{SITE_URL}}og-es.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{{BRAND}}: pagos en stablecoins, aprobados en equipo. Las claves se quedan con tus firmantes. Vista previa en testnet.">
+<meta property="og:image:alt" content="{{BRAND}}: Decidir juntos. Firmar por separado. Pagos en Stellar controlados por el equipo. Vista previa en testnet.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image:alt" content="{{BRAND}}: pagos en stablecoins, aprobados en equipo. Las claves se quedan con tus firmantes. Vista previa en testnet.">
-<link rel="icon" href="{{ROOT}}favicon.png" type="image/png">
+<meta name="twitter:image:alt" content="{{BRAND}}: Decidir juntos. Firmar por separado. Pagos en Stellar controlados por el equipo. Vista previa en testnet.">
+<link rel="icon" href="{{ROOT}}favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="{{ROOT}}favicon.png" type="image/png">
 <link rel="preload" href="{{ROOT}}fonts/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="{{ROOT}}fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 {{STYLES}}
@@ -40,10 +41,11 @@
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu nav-cta" aria-label="Abrir menú">{{icon:menu:i-open}}{{icon:x:i-close}}</button>
     <nav class="nav-links" id="nav-menu" aria-label="Principal">
       <a href="#product">Producto</a>
-      <a href="#pilot">Piloto</a>
+      <a href="../explain/" hreflang="en">Explainer</a>
       <a href="#architecture">Arquitectura</a>
-      <a href="#faq">Preguntas</a>
+      <a href="#developers">Desarrolladores</a>
       <a href="security.html">Seguridad</a>
+      <a href="#faq">Preguntas</a>
       <a class="lang-link" href="../" hreflang="en" lang="en">{{icon:languages}}English</a>
     </nav>
     <div class="nav-actions" id="nav-cta">
@@ -61,12 +63,12 @@
     <div class="wrap">
       <div class="hero-copy">
         <span class="status-chip"><i aria-hidden="true"></i>Vista previa en testnet · aún sin revisión de seguridad</span>
-        <h1 id="hero-title">Pagos en stablecoins, aprobados en equipo. <span><em>Las claves se quedan con tus firmantes.</em></span></h1>
-        <p class="lede">{{BRAND}} es el flujo de aprobación para equipos que pagan en stablecoins y XLM desde cuentas compartidas de Stellar. Alguien propone un pago, todos ven exactamente qué hará y los aprobadores firman en sus propios dispositivos. La red Stellar rechaza cualquier pago sin suficientes aprobaciones, y nunca guardamos una clave que pueda mover tu dinero.</p>
+        <h1 id="hero-title">Decidir juntos. <span><em>Firmar por separado.</em></span></h1>
+        <p class="lede">Pagos en Stellar controlados por el equipo. Revisa cada transacción, reúne aprobaciones independientes y conserva el control de tus claves.</p>
         <div class="cta-row">
-          <a class="btn btn-signal" href="{{DEMO_URL}}" hreflang="en">Abrir la demo {{icon:arrow-up-right}}</a>
-          <a class="btn" href="../explain/" hreflang="en">Probar el Explainer {{icon:arrow-right}}</a>
-          <a class="btn" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet</a>
+          <a class="btn btn-signal" href="{{DEMO_URL}}" hreflang="en">Explorar la demo {{icon:arrow-up-right}}</a>
+          <a class="btn" href="https://github.com/academiaseul/stellaros" rel="noopener" hreflang="en">Ver GitHub {{icon:arrow-up-right}}</a>
+          <a class="link-quiet" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet {{icon:arrow-right}}</a>
         </div>
       </div>
 
@@ -100,10 +102,10 @@
             <div class="core-head"><strong>Plano de control</strong>{{MARK}}</div>
             <ol class="steps">
               <li><span>Proponer</span><span>intención</span></li>
-              <li><span>Explicar</span><span>byte a byte</span></li>
+              <li><span>Revisar</span><span>byte a byte</span></li>
               <li><span>Aprobar</span><span>por separado</span></li>
               <li><span>Enviar</span><span>reverificado</span></li>
-              <li><span>Auditar</span><span>encadenado</span></li>
+              <li><span>Verificar</span><span>encadenado</span></li>
             </ol>
           </div>
 
@@ -189,6 +191,13 @@
         <h2 id="product-title">{{PRODUCT_HEADING}}</h2>
         <p>Un equipo propone un pago, lee exactamente qué hará, lo aprueba en dispositivos separados y guarda un registro que permite detectar alteraciones. Son pantallas reales de la demo pública, que está en inglés.</p>
       </div>
+      <ol class="journey" aria-label="Un pago, paso a paso">
+        <li><b>Proponer</b><span>Quien prepara redacta el pago. Todavía no se firma nada.</span></li>
+        <li><b>Revisar</b><span>Todos leen qué hará, decodificado de los bytes exactos.</span></li>
+        <li><b>Aprobar</b><span>Cada aprobador firma en su propio dispositivo.</span></li>
+        <li><b>Enviar</b><span>Las firmas se vuelven a comprobar y la red exige el umbral.</span></li>
+        <li><b>Verificar</b><span>Cada paso queda en un registro encadenado por hash que puedes comprobar tú.</span></li>
+      </ol>
       <div class="show">
         <div class="show-side">
         <div class="show-tabs" role="tablist" aria-label="Pantallas del producto">
@@ -299,7 +308,7 @@
       </div>
       <div class="cta-row pilot-cta">
         <a class="btn btn-signal" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet {{icon:arrow-right}}</a>
-        <a class="btn" href="{{DEMO_URL}}" hreflang="en">Abrir la demo {{icon:arrow-up-right}}</a>
+        <a class="btn" href="{{DEMO_URL}}" hreflang="en">Explorar la demo {{icon:arrow-up-right}}</a>
       </div>
     </div>
   </section>
@@ -335,7 +344,7 @@
             <ul>
               <li><span class="st now">Hoy</span><span>La consola para quienes preparan, aprueban y auditan, y para los propietarios</span></li>
               <li><span class="st now">Hoy</span><span>Una página de firma separada que vuelve a decodificar cada transacción en el dispositivo</span></li>
-              <li><span class="st next">Planeado</span><span>Tu ERP y tus herramientas de pagos, con acceso a la API para socios</span></li>
+              <li><span class="st now">Hoy</span><span>Claves de API para tus propios sistemas, como un ERP o una herramienta de pagos: una clave propone y lee pagos y nunca puede firmar. El servidor lo ejecutas tú; todavía no hay un servicio alojado</span></li>
             </ul>
           </div>
           <div class="arch-panel" role="tabpanel" id="arch-plane" aria-labelledby="layer-plane" tabindex="0" data-panel="plane">
@@ -357,7 +366,8 @@
               <li><span class="st now">Hoy</span><span>Transaction Explainer y un registro de auditoría encadenado por hash, con un verificador</span></li>
               <li><span class="st now">Hoy</span><span>El estado de la bóveda (firmantes, umbrales, secuencia) se lee de cada proveedor RPC configurado y se compara; cualquier discrepancia detiene el pago</span></li>
               <li><span class="st next">Planeado</span><span>Un segundo proveedor RPC, independiente, para el piloto</span></li>
-              <li><span class="st next">Planeado</span><span>Revisión de cumplimiento (screening), indexación del historial, notificaciones y webhooks</span></li>
+              <li><span class="st now">Hoy</span><span>Webhooks firmados que avisan a tu servidor cuando un pago avanza</span></li>
+              <li><span class="st next">Planeado</span><span>Revisión de cumplimiento (screening), indexación del historial y notificaciones por correo</span></li>
             </ul>
           </div>
           <div class="arch-panel" role="tabpanel" id="arch-network" aria-labelledby="layer-network" tabindex="0" data-panel="network" hidden>
@@ -402,25 +412,26 @@
         <div class="head flush">
           <span class="eyebrow"><b>08</b> · Desarrolladores</span>
           <h2 id="dev-title">Construye sobre infraestructura, <em>no sobre complejidad.</em></h2>
-          <p>Una sola llamada crea una propuesta de pago: el plano de control la valida, construye la transacción, la explica y abre una ronda de firmas para tus aprobadores. Hoy esta llamada la hace nuestra consola; las claves de API para tus propios sistemas están en la hoja de ruta.</p>
+          <p>Una sola llamada crea una propuesta de pago: el plano de control la valida, construye la transacción, la explica y abre una ronda de firmas para tus aprobadores. Esta llamada la hace nuestra consola, y también pueden hacerla tus propios sistemas con una clave de API. Una clave propone y lee pagos; nunca puede firmar, aprobar ni enviar uno. Los webhooks firmados avisan a tu servidor cuando un pago avanza.</p>
         </div>
         <ul>
           <li>{{icon:layers}}<span>Una API versionada: la misma que usan nuestra consola y nuestra página de firma.</span></li>
           <li>{{icon:check}}<span>Cada propuesta de pago lleva una clave de idempotencia, así que una solicitud reintentada devuelve la propuesta original en lugar de crear un segundo pago.</span></li>
-          <li>{{icon:file-search}}<span>Prueba el decodificador que hay detrás de cada explicación en el <a class="link-arrow" href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer público (en inglés) {{icon:arrow-up-right}}</a>. Planeamos publicar su código fuente con licencia Apache-2.0.</span></li>
+          <li>{{icon:file-search}}<span>Prueba el decodificador que hay detrás de cada explicación en el <a class="link-arrow" href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer público (en inglés) {{icon:arrow-up-right}}</a>. Su código fuente es público, con licencia Apache-2.0.</span></li>
         </ul>
         <div class="cta-row">
           <a class="btn btn-primary" href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contactar al equipo {{icon:arrow-right}}</a>
           <a class="btn" href="{{HOW_URL}}" hreflang="en">Cómo funciona {{icon:arrow-up-right}}</a>
         </div>
-        <p class="placeholder-note">Vista previa de la API v1 tal como la usa nuestra consola. Las claves de API y la documentación pública aún no están disponibles. &ldquo;Cómo funciona&rdquo; y la demo están en inglés.</p>
+        <p class="placeholder-note">API v1, en testnet. Las claves de API, los webhooks firmados, la referencia de la API y un SDK de TypeScript están en el <a href="https://github.com/academiaseul/stellaros/blob/main/docs/API_KEYS.md" hreflang="en">repositorio público</a>. Todavía no hay un servicio alojado: el servidor lo ejecutas tú. El repositorio, &ldquo;Cómo funciona&rdquo; y la demo están en inglés.</p>
       </div>
       <div class="code">
         <div class="code-bar"><span>POST /v1/orgs/:orgId/proposals</span><button class="copy-btn" type="button" data-copy="code-request" aria-label="Copiar la solicitud">Copiar solicitud</button><span class="sr" role="status" id="copy-status"></span></div>
 <pre id="code-sample" tabindex="0" role="region" aria-label="Ejemplo de solicitud y respuesta de la API"><code id="code-request"><span class="c"># Forma de la solicitud en la API v1 (testnet).</span>
-<span class="c"># Hoy esta llamada la hace nuestra consola;</span>
-<span class="c"># las claves de API de servidor están en la hoja de ruta.</span>
+<span class="c"># Esta llamada la hace nuestra consola; tus</span>
+<span class="c"># sistemas la hacen con una clave de API.</span>
 curl -X POST "$API/v1/orgs/$ORG/proposals" \
+  -H <span class="s">"authorization: Bearer $API_KEY"</span> \
   -H <span class="s">'content-type: application/json'</span> \
   -H <span class="s">"idempotency-key: $(uuidgen)"</span> \
   -d <span class="s">'{
@@ -510,7 +521,7 @@ curl -X POST "$API/v1/orgs/$ORG/proposals" \
       <h2 id="final-title">Sigue un pago <em>de principio a fin.</em></h2>
       <p>Propón un pago, lee lo que hace, apruébalo en dos dispositivos y verifica la cadena de auditoría, todo simulado en tu navegador. La demo está en inglés.</p>
       <div class="cta-row center">
-        <a class="btn btn-signal" href="{{DEMO_URL}}" hreflang="en">Abrir la demo {{icon:arrow-up-right}}</a>
+        <a class="btn btn-signal" href="{{DEMO_URL}}" hreflang="en">Explorar la demo {{icon:arrow-up-right}}</a>
         <a class="btn" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet</a>
       </div>
       {{CONTACT_NOTE}}
@@ -524,13 +535,13 @@ curl -X POST "$API/v1/orgs/$ORG/proposals" \
       <div class="foot-brand">
         <a class="brand" href="#top" aria-label="{{BRAND_LABEL}}, inicio">{{MARK}}{{BRAND_LOCKUP}}</a>
         {{MOTTO}}
-        <p>Un plano de control sin custodia para equipos que mueven activos digitales en Stellar. Vista previa en testnet.</p>
+        <p>Un plano de control sin custodia para equipos que mueven activos digitales en Stellar. Vista previa en testnet. Desarrollado por Quorelia.</p>
         {{CONTACT_LINE}}
       </div>
       <div><h2>Producto</h2><ul><li><a href="#product">Pantallas del producto</a></li><li><a href="#who-for">Para quién</a></li><li><a href="#pilot">Piloto</a></li><li><a href="#faq">Preguntas</a></li></ul></div>
       <div><h2>Confianza</h2><ul><li><a href="security.html">Seguridad</a></li><li><a href="#limits">Lo que no podemos hacer</a></li><li><a href="#architecture">Arquitectura</a></li><li><a href="#team">Quién lo construye</a></li></ul></div>
       <div><h2>Desarrolladores</h2><ul><li><a href="#developers">Vista previa de la API</a></li><li><a href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer</a></li><li><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contactar al equipo</a></li></ul></div>
-      <div><h2>Demo</h2><ul><li><a href="{{DEMO_URL}}" hreflang="en">Abrir la demo</a></li><li><a href="{{HOW_URL}}" hreflang="en">Cómo funciona la demo</a></li><li><a href="{{STELLAR_DOCS}}" hreflang="en">Documentación de Stellar</a></li></ul></div>
+      <div><h2>Demo</h2><ul><li><a href="{{DEMO_URL}}" hreflang="en">Explorar la demo</a></li><li><a href="{{HOW_URL}}" hreflang="en">Cómo funciona la demo</a></li><li><a href="{{STELLAR_DOCS}}" hreflang="en">Documentación de Stellar</a></li></ul></div>
     </div>
     <div class="foot-base">
       <span>{{BRAND}}{{BY_LINE}} · vista previa en testnet, sin fondos reales.</span>

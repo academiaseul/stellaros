@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Account, Asset, Claimant, getLiquidityPoolId, Keypair, LiquidityPoolAsset, LiquidityPoolId, Memo, Networks, Operation, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Account, Asset, Claimant, getLiquidityPoolId, Keypair, LiquidityPoolAsset, LiquidityPoolId, Memo, MuxedAccount, Networks, Operation, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { explain, type ExplainContext } from '@stellaros/explainer';
 import { accountKey, assetsOf, checkAccounts, crossCheckedAccount, crossCheckedEntries, dataKey, decodeAccount, effectsOf, planChecks, signerFacts, signingLine, trustlineKey, type AccountState } from '../src/accounts.js';
 import { assetIdentity, CIRCLE_EURC, CIRCLE_USDC, KNOWN_ISSUERS_NOTE } from '../src/assets.js';
@@ -824,6 +824,24 @@ describe('checking the accounts of a transaction', () => {
       it('says neither of a transaction that is already on the ledger: the account it created exists because of it', async () => {
         const c = await checkAccounts(tx('100', [create(2), mergeInto(9)]), 'testnet', { fetch: both(world()), servers, recorded: 'SUCCESS' });
         expect(c.findings).toEqual([]);
+      });
+      it('closing an account into itself will fail, also through its muxed address', async () => {
+        // G(1) is the transaction's source; merging into itself fails.
+        const c1 = await checkAccounts(tx('100', [mergeInto(1)]), 'testnet', { fetch: both(world()), servers });
+        expect(dangers(c1)).toEqual([`Operation 1 closes account ${G(1)} into itself, which the network rejects as malformed: the transaction will fail.`]);
+        // An operation with its own source equal to the destination fails the same way.
+        const c2 = await checkAccounts(tx('100', [Operation.accountMerge({ destination: G(2), source: G(2) })]), 'testnet', { fetch: both(world()), servers });
+        expect(dangers(c2)).toEqual([`Operation 1 closes account ${G(2)} into itself, which the network rejects as malformed: the transaction will fail.`]);
+        // A muxed address of the same account is still the same account.
+        const muxed = new MuxedAccount(new Account(G(1), '0'), '7').accountId();
+        const c3 = await checkAccounts(tx('100', [Operation.accountMerge({ destination: muxed, source: G(1) })]), 'testnet', { fetch: both(world()), servers });
+        expect(dangers(c3)).toEqual([`Operation 1 closes account ${G(1)} into itself, which the network rejects as malformed: the transaction will fail.`]);
+        // Different account that exists: no danger.
+        const c4 = await checkAccounts(tx('100', [mergeInto(2)]), 'testnet', { fetch: both(world()), servers });
+        expect(dangers(c4)).toEqual([]);
+        // Recorded transaction: no findings.
+        const c5 = await checkAccounts(tx('100', [mergeInto(1)]), 'testnet', { fetch: both(world()), servers, recorded: 'SUCCESS' });
+        expect(c5.findings).toEqual([]);
       });
     });
   });

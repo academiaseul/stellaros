@@ -255,7 +255,7 @@ describe('a transaction already on the ledger', () => {
     expect(JSON.parse(j.stdout)).toMatchObject({ onLedger: { status: 'SUCCESS' }, verdict: { level: 'clear', text: expect.stringMatching(/^Already on the ledger: it succeeded\./) } });
   });
   it('the help documents what the exit code means for a hash', () => {
-    for (const s of ['already on the ledger', 'onLedger.status', 'TX_FAILED', '"status": "SUCCESS" | "FAILED"']) expect(HELP).toContain(s);
+    for (const s of ['already on the ledger', 'onLedger.status', 'TX_FAILED', '"status": "SUCCESS" | "FAILED"', '"network"']) expect(HELP).toContain(s);
   });
 });
 

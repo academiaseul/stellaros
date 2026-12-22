@@ -505,7 +505,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
             destination: { type: 'string', minLength: 56, maxLength: 69 },
             asset: { type: 'object', required: ['code'], properties: { code: { type: 'string', minLength: 1, maxLength: 12 }, issuer: gkey } },
             amount,
-            memo: { type: 'string', maxLength: 28 },
+            memo: { type: 'string', maxLength: 28, description: 'Also at most 28 bytes of UTF-8: a letter with an accent takes 2 bytes and an emoji 4. Over 28 characters answers `BAD_REQUEST`; within 28 characters but over 28 bytes answers `MEMO_TOO_LONG`.' },
           },
         },
       },

@@ -38,7 +38,8 @@ export interface ProposeInput {
   memo?: string;
   /**
    * 8 to 128 characters that name this payment in YOUR system (an invoice or payout id is ideal).
-   * Sending the same key again answers with the same proposal and never makes a second payment.
+   * Sending the same key again with the same payment, from the same API key, answers with the same
+   * proposal and never makes a second payment; any other reuse is refused with IDEMPOTENCY_KEY_REUSED.
    * Store it before you call, so a crash and a retry reuse it.
    */
   idempotencyKey: string;

@@ -13,15 +13,30 @@
  * Untrusted values (memos, asset codes, data entries) are only ever inserted as text.
  */
 import { assetLabel, explain, explanationHash, type AuthEntryView, type EscrowTerms, type Explanation, type InvocationView, type NetworkName } from '@stellaros/explainer';
-import { tickersIn, guardedPrices, guardNotes, priceGuard, priceNotes, valuesIn, PRICE_SERVERS, PriceError, host, type Fetch, type PriceReport, checkAccounts, classifyInput, crossCheckedAccount, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, signerFacts, signingLine, asToday, TX_SERVERS, verdictFor, visible, type AccountChecks, type AccountState, type Fact, type Input, type Net, type OnLedger } from '@stellaros/lookup';
+import { tickersIn, guardedPrices, guardNotes, priceGuard, priceNotes, valuesIn, PRICE_SERVERS, PriceError, host, type Fetch, type PriceReport, checkAccounts, classifyInput, crossCheckedAccount, crossCheckedTransaction, isLookupNetwork, LookupError, recentTransactionHash, signerFacts, signingLine, asToday, TX_SERVERS, UNSAFE_TEXT, verdictFor, visible, type AccountChecks, type AccountState, type Fact, type Input, type Net, type OnLedger } from '@stellaros/lookup';
 
 const $ = (id: string) => document.getElementById(id)!;
+/**
+ * Every piece of text the page shows goes through `visible` here, whoever wrote it: a memo, a data
+ * entry name or a home domain set by an operation can hold characters that show as nothing or that
+ * reverse the reading order of the line. Doing it in the one place that makes text nodes means a new
+ * line of output cannot forget it. Applying it twice changes nothing.
+ */
 function el(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElement {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k === 'class' ? (n.className = v) : n.setAttribute(k, v);
-  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(k));
+  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(visible(k)));
   return n;
 }
+/** Text put straight into an element that is already on the page (the verdict, an error, a status line). */
+const setText = (n: HTMLElement, s: string) => void (n.textContent = visible(s));
+/**
+ * The explanation as indented JSON. JSON.stringify escapes the control characters inside strings;
+ * the others `visible` treats as unsafe are written as \uXXXX here, which a JSON parser reads back
+ * as the same string. The line breaks of the indentation itself stay.
+ */
+const rawJson = (value: unknown) =>
+  JSON.stringify(value, null, 2).replace(new RegExp(UNSAFE_TEXT, 'gu'), (ch) => (ch === '\n' ? ch : [...Array(ch.length).keys()].map((i) => `\\u${ch.charCodeAt(i).toString(16).padStart(4, '0')}`).join('')));
 
 /** What the page is showing: the bytes, their network, and what was looked up for them. */
 interface Shown {
@@ -45,7 +60,7 @@ function render(e: Explanation, src: Shown) {
   const shownWarnings = v.warnings;
   const verdict = $('verdict');
   verdict.className = `verdict ${v.level}`;
-  verdict.textContent = v.text;
+  setText(verdict, v.text);
 
   const warnings = $('warnings');
   warnings.replaceChildren();
@@ -93,7 +108,7 @@ function render(e: Explanation, src: Shown) {
   if (e.envelope.preconditions.minSeqNum) kv(env, 'Minimum account sequence', e.envelope.preconditions.minSeqNum);
   kv(env, 'Signatures attached', String(e.envelope.signatureCount));
   kv(env, 'Explanation hash', explanationHash(e));
-  $('raw').textContent = JSON.stringify(e, null, 2);
+  $('raw').textContent = rawJson(e);
   dollars(e, src);
   accounts(e, src);
   $('result').hidden = false;
@@ -259,7 +274,7 @@ function dollars(e: Explanation, src: Shown) {
       if (id !== shown) return;
       button.disabled = false;
       button.textContent = 'Try again';
-      status.textContent = `No US dollar values: ${err instanceof PriceError ? err.message : 'the servers could not be reached.'} The explanation above does not depend on them.`;
+      status.textContent = visible(`No US dollar values: ${err instanceof PriceError ? err.message : 'the servers could not be reached.'} The explanation above does not depend on them.`);
       box.querySelector('[role=status]')?.remove();
       box.append(status);
     }
@@ -344,7 +359,7 @@ async function go() {
     if (id !== asked) return;
     $('result').hidden = true;
     $('account-result').hidden = true;
-    error.textContent = message;
+    setText(error, message);
     error.hidden = false;
   };
   const text = ($('input') as HTMLTextAreaElement).value;
@@ -431,7 +446,7 @@ async function recent() {
     await go();
   } catch (err) {
     if (stale()) return;
-    $('error').textContent = err instanceof LookupError ? err.message : 'The testnet servers could not be reached.';
+    setText($('error'), err instanceof LookupError ? err.message : 'The testnet servers could not be reached.');
     $('error').hidden = false;
   } finally {
     if (--recentOut === 0) link.removeAttribute('aria-busy');

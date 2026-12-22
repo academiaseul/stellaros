@@ -25,7 +25,7 @@ if (nav && toggle) {
   $$<HTMLAnchorElement>('.nav-links a, .nav-actions a', nav).forEach((a) => a.addEventListener('click', () => set(false)));
   addEventListener('keydown', (e) => e.key === 'Escape' && nav.hasAttribute('data-open') && (set(false), toggle.focus()));
   document.addEventListener('click', (e) => nav.hasAttribute('data-open') && !nav.contains(e.target as Node) && set(false));
-  matchMedia('(max-width: 960px)').addEventListener('change', () => set(false));
+  matchMedia('(max-width: 1120px)').addEventListener('change', () => set(false));
 }
 
 // Product tabs (WAI-ARIA tabs pattern) ---------------------------------------------------------
@@ -179,9 +179,9 @@ const hero = dust?.parentElement;
 if (dust && hero) {
   /** How much dust shows behind each part of the hero (1 = all of it). */
   const QUIET: [string, number][] = [
-    ['.hero h1', 0.55],
-    ['.status-chip, .lede, .cta-row, .hero-proof', 0.12],
-    ['.plane', 0.3],
+    ['.hero h1', 0.3],
+    ['.status-chip, .lede, .cta-row, .hero-proof', 0.08],
+    ['.plane', 0.2],
   ];
   const STEPS = 1024; // each ribbon is sampled once: point, normal, width and clumpiness
   const CELL = 8; // the quiet zones are worked out once per 8px cell
@@ -888,7 +888,7 @@ if (dust && hero) {
   const ctx = sky.getContext('2d');
   const tones = heroDust
     ? ['--dust-1', '--dust-2', '--dust-3'].map((v) => getComputedStyle(heroDust).getPropertyValue(v).trim().split(/\s+/).join(','))
-    : ['143,214,255', '79,184,245', '255,230,191'];
+    : ['100,191,255', '47,155,240', '226,220,255'];
   const RATE = 0.33; // the sky moves at this share of the page's speed
   type Star = { x: number; y: number; r: number; a: number; t: number };
   let stars: Star[] = [];
@@ -953,7 +953,7 @@ if (dust && hero) {
   flow.setAttribute('aria-hidden', 'true');
   dust.after(flow);
   const ctx = flow.getContext('2d');
-  const tones = ['143,214,255', '79,184,245', '255,230,191'];
+  const tones = ['100,191,255', '47,155,240', '226,220,255'];
   type Mote = { r: number; t: number; lane: number; speed: number; size: number; tone: number; a: number; bx: number; by: number; px: number; py: number };
   let motes: Mote[] = [];
   let w = 0;

@@ -354,7 +354,7 @@ function App() {
   const loading = !world || !persona || resetting;
   const sitebar = (
     <header class="sitebar">
-      <a class="mark" href="../"><Mark /><span class="brand-text"><span>Treasury Console</span><small>powered by Quorelia</small></span></a>
+      <a class="mark" href="../"><Mark /><span class="brand-text"><span>Stellar<b>OS</b></span><small>Treasury Console</small></span></a>
       <span class="ver">Demo · test version</span>
       <p class="sim"><b>●</b> Simulated in your browser. No real money, no real network, nothing sent to any server.</p>
       <nav class="sitenav" aria-label="Site">
@@ -449,22 +449,15 @@ function App() {
           <button class="ghost small jump" onClick={() => jumpTo('guide-title')}>Back to the guide <span aria-hidden="true">↑</span></button>
         </section>
       </div>
-      <footer class="foot muted">Treasury Console, powered by Quorelia. Independent software; not affiliated with, sponsored or endorsed by the Stellar Development Foundation. Addresses and keys here exist only in this simulation.</footer>
+      <footer class="foot muted">StellarOS Treasury Console, developed by Quorelia. Independent software; not affiliated with, sponsored or endorsed by the Stellar Development Foundation. Addresses and keys here exist only in this simulation.</footer>
     </>
   );
 }
 
 /** Logo: the quorum mark. Two lit stars joined (the signatures that agreed), one open ring (a signer not needed): 2 of 3. */
+/** The StellarOS mark: the four-pointed star on the lit horizon (brand/stellaros-mark.svg). */
 const Mark = () => (
-  <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
-    <rect width="64" height="64" rx="15" fill="#1b2331" />
-    <rect x="1.5" y="1.5" width="61" height="61" rx="13.5" fill="#0d1219" />
-    <path d="M27.38 22.4 18.58 37.64" stroke="#4fb8f5" stroke-width="6" />
-    <path d="M36.62 22.4 44.54 36.11M23.2 45.64h15.84" stroke="#44556c" stroke-width="6" />
-    <circle cx="32" cy="14.4" r="7.04" fill="#8fd6ff" />
-    <circle cx="13.96" cy="45.64" r="7.04" fill="#8fd6ff" />
-    <circle cx="50.04" cy="45.64" r="5.8" fill="none" stroke="#7d889a" stroke-width="6" />
-  </svg>
+  <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="sos-s" x1="18" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" /><stop offset=".55" stop-color="#F3F6FC" /><stop offset="1" stop-color="#B9A8FF" /></linearGradient><linearGradient id="sos-h" x1="32" y1="10" x2="32" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#64BFFF" /><stop offset="1" stop-color="#64BFFF" stop-opacity="0" /></linearGradient><radialGradient id="sos-g" cx="32" cy="46" r="36" gradientUnits="userSpaceOnUse"><stop offset=".86" stop-color="#1E6FE0" stop-opacity="0" /><stop offset=".97" stop-color="#2B8CFF" stop-opacity=".55" /><stop offset="1" stop-color="#64BFFF" stop-opacity="0" /></radialGradient><clipPath id="sos-c"><rect width="64" height="64" rx="14" /></clipPath></defs><g clip-path="url(#sos-c)"><rect width="64" height="64" fill="#070A12" /><circle cx="32" cy="46" r="36" fill="url(#sos-g)" /><circle cx="32" cy="46" r="35" fill="none" stroke="url(#sos-h)" stroke-width="1.6" /><path transform="translate(32 34) scale(.6) translate(-32 -32)" d="M32 6 C33.6 21.5 42.5 30.4 58 32 C42.5 33.6 33.6 42.5 32 58 C30.4 42.5 21.5 33.6 6 32 C21.5 30.4 30.4 21.5 32 6Z" fill="url(#sos-s)" /></g><rect x=".75" y=".75" width="62.5" height="62.5" rx="13.25" fill="none" stroke="#A7B3C6" stroke-opacity=".22" stroke-width="1.5" /></svg>
 );
 
 const deviceTitle = (p: Persona) =>
