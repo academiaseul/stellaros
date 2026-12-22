@@ -288,6 +288,19 @@ const cases: { name: string; build: () => Transaction | ReturnType<typeof Transa
         trustlines: [{ account: tw.who.funder.publicKey(), asset: tw.USDC }],
       }),
   },
+  {
+    name: 'change-trust-usdc',
+    build: () =>
+      bounded(
+        builder().addOperation(
+          Operation.changeTrust({
+            line: USDC,
+            limit: '1000000',
+          }),
+        ),
+      ).build(),
+    context: baseCtx,
+  },
 ];
 
 describe('golden corpus', () => {
