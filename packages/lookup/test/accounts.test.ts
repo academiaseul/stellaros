@@ -804,6 +804,12 @@ describe('checking the accounts of a transaction', () => {
         const c = await checkAccounts(tx('100', [create(2), mergeInto(9)]), 'testnet', { fetch: both(world()), servers, recorded: true });
         expect(c.findings).toEqual([]);
       });
+      it('a recorded transaction that created a destination now gone says so as today\'s state, not "yet"', async () => {
+        // Destination G(2) was created by this transaction but does not exist on the ledger today.
+        const c = await checkAccounts(tx('100', [create(2), xlmTo(2)]), 'testnet', { fetch: both(without(accountKey(G(2)), trustlineKey(G(2), 'USD', G(5)))), servers, recorded: true });
+        expect(c.findings.filter((f) => f.severity === 'danger')).toEqual([]);
+        expect(lines(c)).toContain(`info: Destination ${G(2)} does not exist on the ledger today; this transaction created it (operation 1) before paying it.`);
+      });
     });
   });
 

@@ -563,7 +563,10 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
     }
     if (exists && !onLedger(d.address) && mine.length) {
       const createdBy = lastBefore(effects.accounts.get(d.address), mine[0]!.index)!;
-      find('info', `Destination ${d.address} does not exist yet; this transaction creates it (operation ${createdBy.index + 1}) before paying it.`);
+      const text = opts.recorded
+        ? `Destination ${d.address} does not exist on the ledger today; this transaction created it (operation ${createdBy.index + 1}) before paying it.`
+        : `Destination ${d.address} does not exist yet; this transaction creates it (operation ${createdBy.index + 1}) before paying it.`;
+      find('info', text);
     }
     const memo = got.get(dataKey(d.address, 'config.memo_required'));
     const memoRequired = memo ? Buffer.from((entry(memo, 'data').data as Plain).dataValue.value).toString('utf8') === '1' : false;
