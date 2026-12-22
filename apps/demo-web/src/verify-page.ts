@@ -32,7 +32,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   return e;
 }
 
-/** Accept what the demo's download saves (the API's { records, verification }) or a bare list. */
+/** Accept what the demo's download saves (the API's { records, verification, head }) or a bare list. */
 function parseExport(text: string): AuditRecord[] {
   let data: unknown;
   try {

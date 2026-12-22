@@ -424,8 +424,11 @@ describe('audit.verify on an answer that is not an audit log', () => {
       const out = await client(scripted(json(body)).fetch).audit.verify();
       expect(out.check, JSON.stringify(body)).toMatchObject({ ok: false, brokenAt: 0 });
     }
-    expect((await client(scripted(json({ records: [null] })).fetch).audit.verify()).check).toMatchObject({ ok: false });
-    expect((await client(scripted(json({ records: [] })).fetch).audit.verify()).check).toMatchObject({ ok: true, count: 0 });
+    const head = { count: 0, head: '0'.repeat(64) };
+    expect((await client(scripted(json({ records: [null], head })).fetch).audit.verify()).check).toMatchObject({ ok: false });
+    expect((await client(scripted(json({ records: [], head })).fetch).audit.verify()).check).toMatchObject({ ok: true, count: 0 });
+    // A server from before paging sends no `head`: the check fails and says why, it does not guess.
+    expect((await client(scripted(json({ records: [], verification: { ok: true, count: 0, head: head.head } })).fetch).audit.verify()).check).toMatchObject({ ok: false, brokenAt: 0, reason: expect.stringMatching(/page the audit log/) });
   });
 });
 
@@ -488,6 +491,169 @@ describe('checking an audit chain on this machine', () => {
 
   it('canonical JSON sorts keys at every depth and drops undefined', () => {
     expect(canonicalJson({ b: 1, a: { d: undefined, c: [{ z: 1, y: 2 }], b: null } })).toBe('{"a":{"b":null,"c":[{"y":2,"z":1}]},"b":1}');
+  });
+});
+
+describe('paging', () => {
+  const chainOf = (n: number): AuditRecord[] => {
+    const out: AuditRecord[] = [];
+    let prev = '0'.repeat(64);
+    for (let seq = 1; seq <= n; seq++) {
+      const r = { orgId: ORG, seq, eventType: 'proposal.created', subjectRef: `proposal:${seq}`, actor: 'person:x', payload: { n: seq }, at: '2026-12-22T12:00:00.000Z' };
+      const hash = require_hash(prev, r);
+      out.push({ ...r, prevHash: prev, hash });
+      prev = hash;
+    }
+    return out;
+  };
+  /** A server holding `log`, answering the audit route's pages as the real one does. */
+  const auditServer = (log: AuditRecord[], tamper: (page: AuditRecord[], after: number) => AuditRecord[] = (p) => p) => {
+    const asked: { after: number; limit: number }[] = [];
+    const f = (async (url: string) => {
+      const q = new URL(url).searchParams;
+      const after = Number(q.get('after'));
+      const limit = Number(q.get('limit'));
+      asked.push({ after, limit });
+      return json({ records: tamper(log.filter((r) => r.seq > after).slice(0, limit), after), head: { count: log.length, head: log.at(-1)?.hash ?? '0'.repeat(64) } });
+    }) as unknown as typeof fetch;
+    return { asked, fetch: f };
+  };
+
+  it('a long audit log is read and checked 1000 records at a time', async () => {
+    const log = chainOf(2500);
+    const s = auditServer(log);
+    const out = await client(s.fetch).audit.verify();
+    expect(out.check).toEqual({ ok: true, count: 2500, head: log[2499]!.hash });
+    expect(out.records).toHaveLength(2500);
+    expect(s.asked).toEqual([{ after: 0, limit: 1000 }, { after: 1000, limit: 1000 }, { after: 2000, limit: 1000 }]);
+    // Exactly on a page boundary: one more, empty, page settles it.
+    const even = auditServer(chainOf(2000));
+    expect((await client(even.fetch).audit.verify()).check).toMatchObject({ ok: true, count: 2000 });
+    expect(even.asked.map((a) => a.after)).toEqual([0, 1000, 2000]);
+    expect((await client(auditServer([]).fetch).audit.verify()).check).toEqual({ ok: true, count: 0, head: '0'.repeat(64) });
+  });
+
+  it('a later check starts at the record seen last, reads only what follows, and catches a break on any page', async () => {
+    const log = chainOf(2500);
+    const seen = { count: 1200, head: log[1199]!.hash };
+    const s = auditServer(log);
+    const out = await client(s.fetch).audit.verify({ after: seen });
+    expect(out.check).toEqual({ ok: true, count: 2500, head: log[2499]!.hash });
+    expect(out.records.map((r) => r.seq)).toEqual(log.slice(1200).map((r) => r.seq));
+    expect(s.asked).toEqual([{ after: 1199, limit: 1000 }, { after: 2199, limit: 1000 }]);
+
+    // A record altered on the second page; a page that skips ahead; a page that repeats.
+    const altered = await client(auditServer(log, (p) => p.map((r) => (r.seq === 2300 ? { ...r, actor: 'person:y' } : r))).fetch).audit.verify({ after: seen });
+    expect(altered.check).toMatchObject({ ok: false, brokenAt: 2300, reason: expect.stringMatching(/altered/) });
+    const skipped = await client(auditServer(log, (p, after) => (after === 2199 ? p.slice(5) : p)).fetch).audit.verify({ after: seen });
+    expect(skipped.check).toMatchObject({ ok: false, brokenAt: 2205, reason: expect.stringMatching(/missing/) });
+    const repeated = await client(auditServer(log, (_p, after) => (after === 2199 ? log.slice(1199, 2199) : _p)).fetch).audit.verify({ after: seen });
+    expect(repeated.check).toMatchObject({ ok: false });
+    // A different, consistent history served to someone who saw the old one.
+    const forked = chainOf(2500).map((r) => ({ ...r }));
+    let prev = '0'.repeat(64);
+    for (const r of forked) {
+      r.actor = 'person:rewritten';
+      r.prevHash = prev;
+      r.hash = require_hash(prev, r);
+      prev = r.hash;
+    }
+    expect((await client(auditServer(forked).fetch).audit.verify()).check.ok).toBe(true);
+    expect((await client(auditServer(forked).fetch).audit.verify({ after: seen })).check).toMatchObject({ ok: false, brokenAt: 1200, reason: expect.stringMatching(/rewritten/) });
+    expect((await client(auditServer(log.slice(0, 900)).fetch).audit.verify({ after: seen })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/shorter/) });
+
+    // What the short check does not read: a record before the one seen last, altered where it is stored.
+    const early = log.map((r) => (r.seq === 5 ? { ...r, actor: 'person:y' } : r));
+    expect((await client(auditServer(early).fetch).audit.verify({ after: seen })).check.ok).toBe(true);
+    // `full: true` reads it all again, and still compares with what was seen.
+    expect((await client(auditServer(early).fetch).audit.verify({ after: seen, full: true })).check).toMatchObject({ ok: false, brokenAt: 5 });
+    const again = await client(auditServer(log).fetch).audit.verify({ after: seen, full: true });
+    expect(again.check).toEqual({ ok: true, count: 2500, head: log[2499]!.hash });
+    expect(again.records).toHaveLength(2500);
+    expect((await client(auditServer(forked).fetch).audit.verify({ after: seen, full: true })).check).toMatchObject({ ok: false, brokenAt: 1200, reason: expect.stringMatching(/rewritten/) });
+    expect((await client(auditServer(log.slice(0, 900)).fetch).audit.verify({ after: seen, full: true })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/shorter/) });
+  });
+
+  it('a log, or a server, that never ends is stopped; more records than asked for are refused', async () => {
+    let n = 0;
+    const endless = (async (url: string) => {
+      const q = new URL(url).searchParams;
+      const after = Number(q.get('after'));
+      n++;
+      const all = chainOf(after + Number(q.get('limit')));
+      return json({ records: all.slice(after), head: { count: 1e9, head: 'f'.repeat(64) } });
+    }) as unknown as typeof fetch;
+    const out = await client(endless).audit.verify({ maxRecords: 3000 });
+    expect(out.check).toMatchObject({ ok: false, reason: expect.stringMatching(/maxRecords/) });
+    expect(n).toBe(4); // three full pages, then one record more than allowed
+
+    // maxRecords is a maximum: a complete log of exactly that many passes, one more fails, whatever the page size.
+    for (const [size, max, ok] of [[3000, 3000, true], [3001, 3000, false], [999, 10, false], [10, 10, true], [2500, 1500, false], [1500, 1500, true]] as const) {
+      const got = await client(auditServer(chainOf(size)).fetch).audit.verify({ maxRecords: max });
+      expect(got.check.ok, `${size} records, maxRecords ${max}`).toBe(ok);
+      expect(got.records.length).toBeLessThanOrEqual(max + 1);
+    }
+    // With a reference it counts the new records.
+    const log = chainOf(2500);
+    expect((await client(auditServer(log).fetch).audit.verify({ after: { count: 1200, head: log[1199]!.hash }, maxRecords: 1300 })).check.ok).toBe(true);
+    expect((await client(auditServer(log).fetch).audit.verify({ after: { count: 1200, head: log[1199]!.hash }, maxRecords: 1299 })).check.ok).toBe(false);
+    const tooMany = (async () => json({ records: chainOf(1001), head: { count: 1001, head: 'f'.repeat(64) } })) as unknown as typeof fetch;
+    expect((await client(tooMany).audit.verify()).check).toMatchObject({ ok: false, reason: expect.stringMatching(/more records/) });
+    // A short page is the end only if the same answer says the chain ends there.
+    const cut = chainOf(2500);
+    const short = (async () => json({ records: cut.slice(0, 500), head: { count: 2500, head: cut[2499]!.hash } })) as unknown as typeof fetch;
+    expect((await client(short).audit.verify()).check).toMatchObject({ ok: false, brokenAt: 501, reason: expect.stringMatching(/2500 records but the records read end at 500/) });
+    // A stored count no server could hold is a broken reference, not an exception.
+    expect((await client(short).audit.verify({ after: { count: 2 ** 40, head: 'a'.repeat(64) } })).check).toMatchObject({ ok: false, brokenAt: 0, reason: expect.stringMatching(/earlier check/) });
+    await expect(client(endless).audit.verify({ maxRecords: 0 })).rejects.toThrow(/maxRecords/);
+  });
+
+  it('verifyAuditChain can check a continuation on its own', () => {
+    const log = chainOf(10);
+    const from = { count: 4, head: log[3]!.hash };
+    expect(verifyAuditChain(log.slice(4), { from })).toEqual({ ok: true, count: 10, head: log[9]!.hash });
+    expect(verifyAuditChain([], { from })).toEqual({ ok: true, count: 4, head: from.head });
+    expect(verifyAuditChain(log.slice(5), { from })).toMatchObject({ ok: false, brokenAt: 6 });
+    expect(verifyAuditChain(log.slice(3), { from })).toMatchObject({ ok: false, brokenAt: 4 });
+    expect(verifyAuditChain(log.slice(4), { from: { count: 4, head: log[2]!.hash } })).toMatchObject({ ok: false, brokenAt: 5, reason: expect.stringMatching(/prev_hash/) });
+    for (const bad of [{}, { count: 4 }, { count: -1, head: from.head }, { count: 0, head: from.head }, { count: 4, head: 'xyz' }, null]) expect(verifyAuditChain(log.slice(4), { from: bad as never }), JSON.stringify(bad)).toMatchObject({ ok: false, brokenAt: 0 });
+    expect(verifyAuditChain(log, { from, after: from })).toMatchObject({ ok: false, brokenAt: 0 });
+  });
+
+  it('the proposals iterator ends on a short page and refuses a list that does not move on', async () => {
+    const row = (i: number) => ({ proposalId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, state: 'CONFIRMED' });
+    const rows = Array.from({ length: 5 }, (_, i) => row(i));
+    const asked: string[] = [];
+    const paged = (async (url: string) => {
+      const q = new URL(url).searchParams;
+      asked.push(new URL(url).search);
+      const start = q.get('before') ? rows.findIndex((r) => r.proposalId === q.get('before')) + 1 : 0;
+      return json(rows.slice(start, start + Number(q.get('limit'))));
+    }) as unknown as typeof fetch;
+    const seen: string[] = [];
+    for await (const p of client(paged).payments.all({ pageSize: 2 })) seen.push(p.proposalId);
+    expect(seen).toEqual(rows.map((r) => r.proposalId));
+    expect(asked).toEqual(['?limit=2', `?limit=2&before=${rows[1]!.proposalId}`, `?limit=2&before=${rows[3]!.proposalId}`]);
+
+    const stuck = (async () => json([row(1), row(1)])) as unknown as typeof fetch;
+    const read = async () => {
+      let count = 0;
+      for await (const _ of client(stuck).payments.all({ pageSize: 2 })) if (++count > 50) break;
+      return count;
+    };
+    await expect(read()).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    // Two pages that hand each other on for ever, and a page whose last entry has no id.
+    const a = [row(1), row(2)];
+    const b = [row(3), row(4)];
+    let calls = 0;
+    const cycle = (async (url: string) => (calls++, json(new URL(url).searchParams.get('before') === a[1]!.proposalId ? b : a))) as unknown as typeof fetch;
+    await expect((async () => { for await (const _ of client(cycle).payments.all({ pageSize: 2 })) void _; })()).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    expect(calls).toBe(3);
+    const noId = (async () => json([row(1), { state: 'CONFIRMED' }])) as unknown as typeof fetch;
+    await expect((async () => { for await (const _ of client(noId).payments.all({ pageSize: 2 })) void _; })()).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE', message: expect.stringMatching(/no id/) });
+    const fat = (async () => json(rows)) as unknown as typeof fetch;
+    await expect((async () => { for await (const _ of client(fat).payments.all({ pageSize: 2 })) void _; })()).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
+    await expect(client((async () => json({ nope: 1 })) as unknown as typeof fetch).payments.list()).rejects.toMatchObject({ code: 'UNEXPECTED_RESPONSE' });
   });
 });
 

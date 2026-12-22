@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { verifyAuditChain } from './audit.js';
 import { StellarOSApiError, StellarOSConnectionError, StellarOSError, StellarOSWaitTimeoutError } from './errors.js';
-import { SETTLED_STATES, type AuditRecord, type AuditTrail, type ChainCheck, type Proposal, type ProposalSummary, type ProposedPayment, type ProposeInput, type Vault } from './types.js';
+import { SETTLED_STATES, type AuditPage, type AuditRecord, type AuditTrail, type ChainCheck, type Proposal, type ProposalSummary, type ProposedPayment, type ProposeInput, type Vault } from './types.js';
 
 export * from './types.js';
 export * from './errors.js';
@@ -180,6 +180,11 @@ export class StellarOS {
     return text.split(this.#apiKey).join('[api key]').slice(0, max);
   }
 
+  #whole(value: number, what: string, min: number, max: number): number {
+    if (!Number.isInteger(value) || value < min || value > max) throw new StellarOSError(`${what} must be a whole number from ${min} to ${max}`);
+    return value;
+  }
+
   #id(value: string, what: string): string {
     if (typeof value !== 'string' || !UUID.test(value)) throw new StellarOSError(`${what} must be an id (a lowercase UUID)`);
     return value;
@@ -218,8 +223,46 @@ export class StellarOS {
       return p;
     },
 
-    /** The latest proposals (the server returns at most 50), newest first. */
-    list: (opts: { signal?: AbortSignal } = {}): Promise<ProposalSummary[]> => this.#request('GET', `/v1/orgs/${this.orgId}/proposals`, opts),
+    /**
+     * One page of proposals, newest first: 50 unless `limit` says otherwise (1 to 100). For the
+     * next page pass the `proposalId` of the last one you received as `before`; a page with fewer
+     * proposals than you asked for is the last. `payments.all()` does this for you.
+     */
+    list: async (opts: { limit?: number; before?: string; signal?: AbortSignal } = {}): Promise<ProposalSummary[]> => {
+      const query: string[] = [];
+      if (opts.limit !== undefined) query.push(`limit=${this.#whole(opts.limit, 'limit', 1, 100)}`);
+      if (opts.before !== undefined) query.push(`before=${this.#id(opts.before, 'before')}`);
+      const page = await this.#request<ProposalSummary[]>('GET', `/v1/orgs/${this.orgId}/proposals${query.length ? `?${query.join('&')}` : ''}`, opts.signal ? { signal: opts.signal } : {});
+      if (!Array.isArray(page)) throw new StellarOSApiError(200, 'UNEXPECTED_RESPONSE', "the answer was not a list of proposals: is baseUrl the API's address?");
+      return page;
+    },
+
+    /**
+     * Every proposal, newest first, read a page at a time as you go:
+     * `for await (const p of stellaros.payments.all()) { … }`. Stop reading and it stops asking.
+     * A proposal made while you read does not shift the pages, and nothing is returned twice.
+     */
+    all: (opts: { pageSize?: number; signal?: AbortSignal } = {}): AsyncGenerator<ProposalSummary, void, undefined> => {
+      const limit = this.#whole(opts.pageSize ?? 100, 'pageSize', 1, 100);
+      const list = this.payments.list;
+      return (async function* () {
+        let before: string | undefined;
+        const used = new Set<string>();
+        for (;;) {
+          const page = await list({ limit, ...(before ? { before } : {}), ...(opts.signal ? { signal: opts.signal } : {}) });
+          if (page.length > limit) throw new StellarOSApiError(200, 'UNEXPECTED_RESPONSE', 'the answer holds more proposals than were asked for: does the server page this list?');
+          yield* page;
+          const last = page.at(-1) as ProposalSummary | null | undefined;
+          if (page.length < limit || last === undefined) return;
+          // A list that comes back to a place it has been would never end: an answer that is not paging.
+          const next = last === null || typeof last !== 'object' ? undefined : last.proposalId;
+          if (typeof next !== 'string' || !UUID.test(next)) throw new StellarOSApiError(200, 'UNEXPECTED_RESPONSE', 'the last proposal of a page has no id to continue from');
+          if (used.has(next)) throw new StellarOSApiError(200, 'UNEXPECTED_RESPONSE', 'the list did not move on to the next page');
+          used.add(next);
+          before = next;
+        }
+      })();
+    },
 
     /**
      * Read a proposal again and again until nothing more can happen to it, and return it. Check
@@ -272,22 +315,89 @@ export class StellarOS {
   };
 
   readonly audit = {
-    /** The whole audit log, oldest first, with the server's own check of it. A key limited to some vaults cannot read it. */
+    /** The whole audit log, oldest first, with the server's own check of it. A key limited to some vaults cannot read it. For a long log, read it in pages with `audit.page` or let `audit.verify` do so. */
     read: (opts: { signal?: AbortSignal } = {}): Promise<AuditTrail> => this.#request('GET', `/v1/orgs/${this.orgId}/audit`, opts),
 
     /**
-     * Read the audit log and check its hash chain on this machine, instead of taking the server's
-     * word. Pass what the previous call returned as `after` to also check that nothing seen
-     * before was rewritten or dropped.
+     * One page of the audit log: the records after sequence number `after` (0 for the beginning),
+     * oldest first, 1000 unless `limit` says otherwise (1 to 1000). The server does not check the
+     * chain for a page; `audit.verify` checks every page on this machine.
      */
-    verify: async (opts: { after?: { count: number; head: string }; signal?: AbortSignal } = {}): Promise<{ check: ChainCheck; records: AuditRecord[] }> => {
-      const trail = await this.audit.read(opts.signal ? { signal: opts.signal } : {});
-      // No list of records is not an empty log: it is an answer that cannot be checked.
-      if (!Array.isArray(trail?.records)) return { check: { ok: false, brokenAt: 0, reason: 'the answer holds no list of records' }, records: [] };
-      const records = trail.records;
-      const foreign = records.find((r) => r !== null && typeof r === 'object' && r.orgId !== this.orgId);
-      if (foreign) return { check: { ok: false, brokenAt: foreign.seq, reason: 'record belongs to another organisation' }, records };
-      return { check: verifyAuditChain(records, opts.after ? { after: opts.after } : {}), records };
+    page: async (opts: { after?: number; limit?: number; signal?: AbortSignal } = {}): Promise<AuditPage> => {
+      const after = this.#whole(opts.after ?? 0, 'after', 0, MAX_TIMER);
+      const limit = this.#whole(opts.limit ?? 1000, 'limit', 1, 1000);
+      return this.#request<AuditPage>('GET', `/v1/orgs/${this.orgId}/audit?after=${after}&limit=${limit}`, opts.signal ? { signal: opts.signal } : {});
+    },
+
+    /**
+     * Read the audit log a page at a time and check its hash chain on this machine, instead of
+     * taking the server's word.
+     *
+     * Without `after`: the whole log from its first record; `records` is all of it.
+     *
+     * With `after` (the `{ count, head }` an earlier call's check returned): only what is new is
+     * read. The record you saw last is asked for again and must still have the same hash, and the
+     * new records must follow from it. So the log you are given still continues the history you
+     * checked before: a history replaced by another one, or cut short, fails. `records` then holds
+     * only the new ones. The records before `after` are not read again, so this does not show
+     * that the server still stores them unchanged; `full: true` reads and checks them all again
+     * (`records` is then the whole log).
+     *
+     * `maxRecords` (default 1,000,000) is the most records one call reads; a longer log, or a
+     * server that never ends, fails the check.
+     */
+    verify: async (opts: { after?: { count: number; head: string }; full?: boolean; maxRecords?: number; signal?: AbortSignal } = {}): Promise<{ check: ChainCheck; records: AuditRecord[] }> => {
+      const maxRecords = this.#whole(opts.maxRecords ?? 1_000_000, 'maxRecords', 1, Number.MAX_SAFE_INTEGER);
+      const after = opts.after;
+      let from = { count: 0, head: '0'.repeat(64) };
+      if (after !== undefined) {
+        // A broken reference must not pass as "nothing to compare with".
+        const usable = verifyAuditChain([], { from: after });
+        if (!usable.ok || after.count > MAX_TIMER) return { check: { ok: false, brokenAt: 0, reason: 'after must be the { count, head } an earlier check returned' }, records: [] };
+        if (!opts.full) from = { count: after.count, head: after.head };
+      }
+      const records: AuditRecord[] = [];
+      // With a reference, start one record early: the record seen last must still be there, unchanged.
+      let cursor = from.count > 0 ? from.count - 1 : 0;
+      let anchored = from.count === 0;
+      for (;;) {
+        // One more than may still be read, so a log of exactly maxRecords ends on a short page.
+        const limit = Math.min(1000, maxRecords - records.length + 1 + (anchored ? 0 : 1));
+        const page = await this.audit.page({ after: cursor, limit, ...(opts.signal ? { signal: opts.signal } : {}) });
+        // No list of records is not an empty log: it is an answer that cannot be checked.
+        if (!Array.isArray(page?.records)) return { check: { ok: false, brokenAt: 0, reason: 'the answer holds no list of records' }, records };
+        const end = page.head as { count?: unknown; head?: unknown } | null | undefined;
+        if (end === null || typeof end !== 'object' || !Number.isInteger(end.count) || typeof end.head !== 'string') return { check: { ok: false, brokenAt: 0, reason: 'the answer does not say where the chain ends: does the server page the audit log?' }, records };
+        let fresh = page.records;
+        if (fresh.length > limit) return { check: { ok: false, brokenAt: 0, reason: 'the answer holds more records than were asked for' }, records };
+        const foreign = fresh.find((r) => r !== null && typeof r === 'object' && r.orgId !== this.orgId);
+        if (foreign) return { check: { ok: false, brokenAt: foreign.seq, reason: 'record belongs to another organisation' }, records };
+        const full = fresh.length === limit;
+        if (!anchored) {
+          const kept = fresh[0] as AuditRecord | null | undefined;
+          if (kept === undefined) return { check: { ok: false, brokenAt: from.count, reason: `the chain is shorter than before: it no longer has record ${from.count}` }, records };
+          if (kept === null || typeof kept !== 'object' || kept.seq !== from.count || kept.hash !== from.head) return { check: { ok: false, brokenAt: from.count, reason: 'the chain no longer contains the head seen before (history was rewritten)' }, records };
+          anchored = true;
+          fresh = fresh.slice(1);
+        }
+        const check = verifyAuditChain(fresh, { from });
+        if (!check.ok) return { check, records: [...records, ...fresh] };
+        records.push(...fresh);
+        from = { count: check.count, head: check.head };
+        if (records.length > maxRecords) return { check: { ok: false, brokenAt: 0, reason: `the log holds more than ${maxRecords} records to read (maxRecords)` }, records };
+        if (full) {
+          cursor = from.count;
+          continue;
+        }
+        // The last page: what was read must end where the same answer says the chain ends.
+        if (end.count !== from.count || end.head !== from.head) return { check: { ok: false, brokenAt: from.count + 1, reason: `the server says the chain has ${String(end.count)} records but the records read end at ${from.count}` }, records };
+        if (opts.full && after && after.count > 0) {
+          const kept = records[after.count - 1];
+          if (!kept) return { check: { ok: false, brokenAt: records.length + 1, reason: `the chain is shorter than before: ${records.length} records, was ${after.count}` }, records };
+          if (kept.hash !== after.head) return { check: { ok: false, brokenAt: after.count, reason: 'the chain no longer contains the head seen before (history was rewritten)' }, records };
+        }
+        return { check, records };
+      }
     },
   };
 
