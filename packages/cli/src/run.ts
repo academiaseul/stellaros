@@ -198,14 +198,17 @@ const LABEL: Record<Severity, string> = { danger: 'DANGER', caution: 'CHECK', in
 const factLines = (facts: readonly Fact[], indent = '  ') => facts.map((f) => `${indent}[${LABEL[f.severity]}] ${f.text}`);
 const utc = (unixSeconds: number) => `${new Date(unixSeconds * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 
+/** Free text from the transaction, in quotes (quotes and backslashes inside it escaped), so that it cannot pass for a decoded fact on the same line. */
+const quoted = (s: string) => `"${visible(s.replace(/[\\"]/g, (c) => `\\${c}`))}"`;
+
 /** Escrow terms as text lines, indented to fit under an operation summary. */
 const escrowLines = (t: EscrowTerms): string[] => {
   const lines: string[] = [];
   const p = (s: string) => lines.push(`     ${visible(s)}`);
-  p(`Escrow: ${visible(t.title)} (${t.kind} escrow, ${t.version})`);
+  p(`Escrow: ${quoted(t.title)} (${t.kind} escrow, ${t.version})`);
   if (t.state.length) p(`State: already ${t.state.join(' and ')}`);
-  p(`Engagement ID: ${visible(t.engagementId)}`);
-  if (t.description) p(`Description: ${visible(t.description)}`);
+  p(`Engagement ID: ${quoted(t.engagementId)}`);
+  if (t.description) p(`Description: ${quoted(t.description)}`);
   if (t.total !== undefined) p(t.kind === 'single-release' ? `Amount: ${t.total}` : `Total of the milestones: ${t.total}`);
   p(`Token: ${t.tokenName ? `${t.tokenName}, contract ${t.token}` : `contract ${t.token} (not named offline: amounts are in its smallest unit)`}`);
   if (t.roles.receiver) p(`Receiver: ${t.roles.receiver}`);
@@ -220,7 +223,7 @@ const escrowLines = (t: EscrowTerms): string[] => {
   if (t.milestonesKept) p('Milestones stay as stored: this call cannot change them');
   t.milestones.forEach((m, i) => {
     const parts: string[] = [];
-    parts.push(visible(m.description));
+    parts.push(quoted(m.description));
     if (m.amount && m.receiver) parts.push(`${m.amount} to ${m.receiver}`);
     if (m.approvalsNeeded !== undefined) parts.push(`needs ${m.approvalsNeeded} of ${t.roles.approvers.length} approvals`);
     if (m.state.length) parts.push(`already ${m.state.join(' and ')}`);

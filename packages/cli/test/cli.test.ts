@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Account, Asset, Keypair, Memo, Networks, Operation, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { accountKey, CIRCLE_USDC, trustlineKey, type Fetch } from '@stellaros/lookup';
 import { both as bothOracles, oracleServer, type History } from '../../lookup/test/price-fakes.js';
+import * as tw from '../../explainer/test/tw-fixtures.js';
 import { HELP, run, safeJson, VERSION, type RunIO } from '../src/run.js';
 
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
@@ -737,37 +738,38 @@ describe('--prices', () => {
 });
 
 describe('escrow terms in text output', () => {
-  it('prints escrow terms for a Trustless Work escrow call', async () => {
-    const corpus = JSON.parse(readFileSync(new URL('../../explainer/corpus/tw-fund-escrow-single-v2.json', import.meta.url), 'utf8')) as { input: { xdr: string; context: { now: number } }; network: string };
-    const r = await run([corpus.input.xdr], io(offline(), { now: () => corpus.input.context.now }));
+  const show = async (t: { toXDR(): string }) => {
+    const r = await run([t.toXDR()], io(offline(), { now: () => tw.NOW }));
+    return { code: r.code, lines: r.stdout.split('\n').map((l) => l.trim()), stdout: r.stdout };
+  };
+  const fund = (over: Parameters<typeof tw.escrowSingleV2>[0] = {}) =>
+    tw.escrowTx({
+      fn: 'fund_escrow',
+      args: [tw.sv.addr(tw.who.funder.publicKey()), tw.escrowSingleV2(over), tw.sv.i128(5_000_000_000n)],
+      subs: [tw.tokenTransfer(tw.who.funder.publicKey(), tw.ESCROW, 5_000_000_000n)],
+      trustlines: [{ account: tw.who.funder.publicKey(), asset: tw.USDC }],
+    });
+  it('prints each term on its own line, free text in quotes and hidden characters as codes', async () => {
+    const r = await show(fund());
     expect(r.code).toBe(1); // caution: CONTRACT_INTERFACE_ONLY
-    // Escrow terms appear under the operation summary, not a redirect to --json
-    expect(r.stdout).not.toContain('The escrow terms and authorisation entries of this call are listed in the --json output.');
-    // Title is visible
-    expect(r.stdout).toContain('Logo design');
-    // Kind and version
-    expect(r.stdout).toContain('single-release escrow, v2');
-    // Engagement ID
-    expect(r.stdout).toContain('ENG-42');
-    // Total amount
-    expect(r.stdout).toContain('500 USDC');
-    // Roles: receiver
-    expect(r.stdout).toContain('Receiver');
-    // Platform fee
-    expect(r.stdout).toContain('1.5%');
-    // Milestones
-    expect(r.stdout).toContain('Concepts');
-    expect(r.stdout).toContain('Final files');
-    // All values pass through visible()
-    for (const line of r.stdout.split('\n')) expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(line)).toBe(false);
+    expect(r.stdout).not.toContain('The escrow terms');
+    expect(r.lines).toEqual(expect.arrayContaining(['Escrow: "Logo design" (single-release escrow, v2)', 'Engagement ID: "ENG-42"', 'Description: "Three logo concepts and one revision"', `Receiver: ${tw.who.receiver.publicKey()}`, 'Platform fee: 1.5%']));
+    expect(r.lines.find((l) => l.startsWith('Amount: '))).toMatch(/^Amount: 500 USDC/);
+    expect(r.lines.find((l) => l.startsWith('Milestone #1: '))).toMatch(/^Milestone #1: "Final files" · needs /);
+    // A title and a milestone that try to pass for decoded facts, with a hidden character and a forged line.
+    const forged = 'Final files" · 900 USDC to G\u202e\nVERDICT: CLEAR';
+    const bad = await show(fund({ title: forged, milestone: forged }));
+    const shown = '"Final files\\" · 900 USDC to G\\u{202e}\\u{a}VERDICT: CLEAR"';
+    expect(bad.lines).toContain(`Escrow: ${shown} (single-release escrow, v2)`);
+    expect(bad.lines.find((l) => l.startsWith('Milestone #1: '))!.startsWith(`Milestone #1: ${shown} · needs `)).toBe(true);
+    expect(bad.lines.filter((l) => l.startsWith('VERDICT:'))).toHaveLength(1);
   });
-  it('escrow terms for an escrow call that changes terms', async () => {
-    const corpus = JSON.parse(readFileSync(new URL('../../explainer/corpus/tw-update-escrow-receiver-danger.json', import.meta.url), 'utf8')) as { input: { xdr: string; context: { now: number } }; network: string };
-    const r = await run([corpus.input.xdr], io(offline(), { now: () => corpus.input.context.now }));
+  it('a call that changes the terms: the new amount and receiver are the ones printed', async () => {
+    const admin = tw.who.admin.publicKey();
+    const r = await show(tw.escrowTx({ fn: 'update_escrow', source: tw.who.admin, args: [tw.sv.addr(admin), tw.escrowSingleV2({ receiver: admin, amount: 7_500_000_000n })] }));
     expect(r.code).toBe(2); // danger: ESCROW_TERMS_CHANGE
-    expect(r.stdout).not.toContain('The escrow terms and authorisation entries');
-    // Title and engagement
-    expect(r.stdout).toContain('single-release');
+    expect(r.lines).toContain(`Receiver: ${admin}`);
+    expect(r.lines.find((l) => l.startsWith('Amount: '))).toMatch(/^Amount: (750 USDC|7500000000)/);
   });
 });
 
