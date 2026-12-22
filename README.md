@@ -227,7 +227,7 @@ A price is `price / 10^decimals` US dollars at `timestamp` (Unix seconds); `tole
 
 The human-readable output lists the verdict, the warnings with their severity and code, what each operation does, who must sign and, with `--check-accounts`, the findings and what each signing account's signers mean and, with `--prices`, the dollar values, both sources' prices and the price guard's findings. For an escrow call it prints the escrow's full terms (title, amount, every role, platform fee, each milestone): the authorisation entries are in the `--json` output.
 
-The code is in `packages/cli` (70 tests against fake servers, no network).
+The code is in `packages/cli` (72 tests against fake servers, no network).
 
 ## How it is built
 
