@@ -1,0 +1,8 @@
+# Text files are LF everywhere, so generated files compare equal on Windows too.
+# In a clone made before this file, check the files out again once: a fresh clone is the simplest way.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.gz binary

@@ -110,6 +110,14 @@ const cases: { name: string; build: () => Transaction | ReturnType<typeof Transa
     context: baseCtx,
   },
   {
+    name: 'claim-claimable-balance',
+    build: () =>
+      bounded(
+        builder().addOperation(Operation.claimClaimableBalance({ balanceId: '00000000da0d57da7d4850e7fc10d2a9d0ebc731f7afb40574c03395b17d49149b91f5be' })),
+      ).build(),
+    context: baseCtx,
+  },
+  {
     name: 'path-payment-strict-receive-conversion',
     build: () =>
       bounded(
@@ -279,6 +287,19 @@ const cases: { name: string; build: () => Transaction | ReturnType<typeof Transa
         args: [tw.sv.addr(tw.who.funder.publicKey()), tw.sv.addr(tw.who.receiver.publicKey()), tw.sv.i128(12_500_000n)],
         trustlines: [{ account: tw.who.funder.publicKey(), asset: tw.USDC }],
       }),
+  },
+  {
+    name: 'change-trust-usdc',
+    build: () =>
+      bounded(
+        builder().addOperation(
+          Operation.changeTrust({
+            line: USDC,
+            limit: '1000000',
+          }),
+        ),
+      ).build(),
+    context: baseCtx,
   },
 ];
 
