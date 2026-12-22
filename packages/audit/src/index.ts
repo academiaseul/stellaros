@@ -84,12 +84,28 @@ export function verifyChain(records: AuditRecord[]): VerifyResult {
   return { ok: true, count: sorted.length, head: prev };
 }
 
+type Row = { org_id: string; seq: number; prev_hash: string; hash: string; event_type: string; subject_ref: string; actor: string; payload: Record<string, unknown>; at: string | Date };
+
 /** Read an org's chain from the database in export form. */
 export async function readChain(db: AuditDb, orgId: string): Promise<AuditRecord[]> {
-  const { rows } = await db.query<{
-    org_id: string; seq: number; prev_hash: string; hash: string; event_type: string; subject_ref: string; actor: string; payload: Record<string, unknown>; at: string | Date;
-  }>('SELECT * FROM audit_records WHERE org_id = $1 ORDER BY seq', [orgId]);
-  return rows.map((r) => ({
+  const { rows } = await db.query<Row>('SELECT * FROM audit_records WHERE org_id = $1 ORDER BY seq', [orgId]);
+  return rows.map(toRecord);
+}
+
+/** One page of an org's chain: the records after sequence number `after`, oldest first, at most `limit`. */
+export async function readChainPage(db: AuditDb, orgId: string, after: number, limit: number): Promise<AuditRecord[]> {
+  const { rows } = await db.query<Row>('SELECT * FROM audit_records WHERE org_id = $1 AND seq > $2 ORDER BY seq LIMIT $3', [orgId, after, limit]);
+  return rows.map(toRecord);
+}
+
+/** Where an org's chain ends: how many records it has and the hash of the last one (64 zeros for none). */
+export async function readHead(db: AuditDb, orgId: string): Promise<{ count: number; head: string }> {
+  const { rows } = await db.query<{ seq: number; hash: string }>('SELECT seq, hash FROM audit_records WHERE org_id = $1 ORDER BY seq DESC LIMIT 1', [orgId]);
+  return rows[0] ? { count: rows[0].seq, head: rows[0].hash } : { count: 0, head: GENESIS };
+}
+
+function toRecord(r: Row): AuditRecord {
+  return {
     orgId: r.org_id,
     seq: r.seq,
     prevHash: r.prev_hash,
@@ -99,5 +115,5 @@ export async function readChain(db: AuditDb, orgId: string): Promise<AuditRecord
     actor: r.actor,
     payload: r.payload,
     at: r.at instanceof Date ? r.at.toISOString() : r.at,
-  }));
+  };
 }

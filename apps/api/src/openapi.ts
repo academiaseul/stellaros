@@ -107,6 +107,7 @@ export interface CollectedRoute {
   url: string;
   body?: unknown;
   params?: unknown;
+  query?: unknown;
 }
 
 /** Record every route as it is registered. Call before the first route. */
@@ -116,8 +117,8 @@ export function collectRoutes(app: FastifyInstance): CollectedRoute[] {
     for (const method of Array.isArray(r.method) ? r.method : [r.method]) {
       if (method !== 'GET' && method !== 'POST') continue; // HEAD twins of GET routes, the CORS preflight
       if (!r.url.startsWith('/v1/') && r.url !== '/healthz') continue; // the console's own pages
-      const schema = (r.schema ?? {}) as { body?: unknown; params?: unknown };
-      routes.push({ method, url: r.url, ...(schema.body ? { body: schema.body } : {}), ...(schema.params ? { params: schema.params } : {}) });
+      const schema = (r.schema ?? {}) as { body?: unknown; params?: unknown; querystring?: unknown };
+      routes.push({ method, url: r.url, ...(schema.body ? { body: schema.body } : {}), ...(schema.params ? { params: schema.params } : {}), ...(schema.querystring ? { query: schema.querystring } : {}) });
     }
   });
   return routes;
@@ -169,12 +170,27 @@ const INTRO = [
   'Independent project: not affiliated with, sponsored or endorsed by the Stellar Development Foundation.',
 ].join('\n');
 
+/** The query parameters a route declares, read from its own schema (the one the server checks requests against). */
+function queryParams(route: CollectedRoute): { name: string; required: boolean; description?: string; schema: Record<string, unknown> }[] {
+  const q = route.query as { properties?: Record<string, Record<string, unknown>>; required?: string[] } | undefined;
+  return Object.entries(q?.properties ?? {}).map(([name, full]) => {
+    const { description, ...schema } = full;
+    return { name, required: (q?.required ?? []).includes(name), ...(typeof description === 'string' ? { description } : {}), schema };
+  });
+}
+function limitsOf(schema: Record<string, unknown>): string {
+  if (schema.type === 'integer') return `a whole number${schema.minimum !== undefined ? ` from ${String(schema.minimum)}` : ''}${schema.maximum !== undefined ? ` to ${String(schema.maximum)}` : ''}`;
+  if (schema.format === 'uuid' || typeof schema.pattern === 'string') return 'an id';
+  return String(schema.type ?? 'text');
+}
+
 export function buildOpenApi(routes: CollectedRoute[]) {
   const paths: Record<string, Record<string, unknown>> = {};
   for (const { route, doc } of documented(routes)) {
     const paramSchema = ((route.params as { properties?: Record<string, unknown> } | undefined)?.properties ?? {}) as Record<string, unknown>;
     const parameters: unknown[] = pathParams(route.url).map((name) => ({ name, in: 'path', required: true, schema: paramSchema[name] ?? { type: 'string' } }));
     for (const h of doc.headers ?? []) parameters.push({ name: h.name, in: 'header', required: h.required, description: h.description, schema: { type: 'string' } });
+    for (const q of queryParams(route)) parameters.push({ name: q.name, in: 'query', required: q.required, ...(q.description ? { description: q.description } : {}), schema: q.schema });
 
     const responses: Record<string, unknown> = {};
     for (const s of doc.success.status) responses[String(s)] = { description: doc.success.description, ...(doc.success.fields ? { 'x-fields': doc.success.fields } : {}) };
@@ -314,6 +330,7 @@ export function renderMarkdown(routes: CollectedRoute[]): string {
       if (doc.description) out.push(doc.description, '');
       out.push(`- **Who can call it:** ${authText(doc)}${doc.roles ? ` ${doc.roles}` : ''}`);
       for (const h of doc.headers ?? []) out.push(`- **Header \`${h.name}\`** (${h.required ? 'required' : 'optional'}): ${h.description}`);
+      for (const q of queryParams(route)) out.push(`- **Query \`${q.name}\`** (${q.required ? 'required' : 'optional'}, ${limitsOf(q.schema)}): ${q.description ?? ''}`);
       out.push(`- **Answers:** \`${doc.success.status.join('` or `')}\`. ${doc.success.description}`, '');
       if (route.body) {
         const rows = bodyRows(route.body as JsonSchema);

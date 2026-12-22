@@ -249,8 +249,8 @@
         "tags": [
           "Payments"
         ],
-        "summary": "List the latest proposals.",
-        "description": "Newest first, at most 50. A key limited to some vaults sees only their proposals.\n\n**Who can call it:** Console session, or an API key with scope `read`. Owners, admins, approvers, preparers and viewers.",
+        "summary": "List proposals, newest first.",
+        "description": "One page at a time: 50 proposals unless `limit` says otherwise, at most 100. For the next page, pass the `proposalId` of the last proposal you received as `before`; a page with fewer proposals than you asked for is the last one. A key limited to some vaults sees only their proposals.\n\n**Who can call it:** Console session, or an API key with scope `read`. Owners, admins, approvers, preparers and viewers.",
         "security": [
           {
             "session": []
@@ -265,6 +265,27 @@
             "name": "orgId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many proposals to return. Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "The `proposalId` of the last proposal of the page before: the list continues with the ones older than it.",
             "schema": {
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -323,6 +344,19 @@
               "FORBIDDEN",
               "NOT_A_MEMBER",
               "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
             ],
             "content": {
               "application/json": {
@@ -731,13 +765,36 @@
               "type": "string",
               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Return the records after this sequence number (0 for the beginning). Asks for one page instead of the whole log.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many records a page holds. Default 1000. Asks for one page instead of the whole log.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Every audit record, oldest first, and the result of verifying the chain.",
+            "description": "Without `after` or `limit`: every audit record, oldest first, with the result of verifying the chain. With either: one page of records and no `verification` (checking the chain takes the whole log); each record names the hash of the one before it, so a caller checks a page against the page before.",
             "x-fields": {
               "records": "The records: sequence number, event, subject, actor, payload, time, hash and previous hash.",
+              "head": "Where the chain ends: `count`, the number of records, and `head`, the hash of the last one (64 zeros for an empty log).",
               "verification": "Whether the hash chain verifies, and where it breaks if it does not."
             }
           },

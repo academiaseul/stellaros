@@ -19,7 +19,7 @@ Send the key as `Authorization: Bearer sos_test_…`. Every other route that nee
 | Route | Scope | What it does |
 | --- | --- | --- |
 | [`POST /v1/orgs/{orgId}/proposals`](#post-v1-orgs-orgId-proposals) | `propose` | Propose a payment from a vault. |
-| [`GET /v1/orgs/{orgId}/proposals`](#get-v1-orgs-orgId-proposals) | `read` | List the latest proposals. |
+| [`GET /v1/orgs/{orgId}/proposals`](#get-v1-orgs-orgId-proposals) | `read` | List proposals, newest first. |
 | [`GET /v1/orgs/{orgId}/proposals/{id}`](#get-v1-orgs-orgId-proposals-id) | `read` | Read one proposal with its explanation. |
 | [`GET /v1/orgs/{orgId}/wallets`](#get-v1-orgs-orgId-wallets) | `read` | List the organisation’s vaults. |
 | [`GET /v1/orgs/{orgId}/audit`](#get-v1-orgs-orgId-audit) | `read` | Read the audit log and its hash-chain check. |
@@ -67,11 +67,13 @@ Errors: `400 AMOUNT_NOT_POSITIVE`, `400 AMOUNT_OVERFLOW`, `400 AMOUNT_PRECISION`
 
 #### `GET /v1/orgs/{orgId}/proposals`
 
-List the latest proposals.
+List proposals, newest first.
 
-Newest first, at most 50. A key limited to some vaults sees only their proposals.
+One page at a time: 50 proposals unless `limit` says otherwise, at most 100. For the next page, pass the `proposalId` of the last proposal you received as `before`; a page with fewer proposals than you asked for is the last one. A key limited to some vaults sees only their proposals.
 
 - **Who can call it:** Console session, or an API key with scope `read`. Owners, admins, approvers, preparers and viewers.
+- **Query `limit`** (optional, a whole number from 1 to 100): How many proposals to return. Default 50.
+- **Query `before`** (optional, an id): The `proposalId` of the last proposal of the page before: the list continues with the ones older than it.
 - **Answers:** `200`. A list of proposals.
 
 | Answer field (each item) | Meaning |
@@ -90,7 +92,7 @@ Newest first, at most 50. A key limited to some vaults sees only their proposals
 | `signatures` | Signatures collected in that round. |
 | `needsMe` | Whether the caller holds a key that has not signed an open round. |
 
-Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `403 TICKET_SCOPE`, `429 RATE_LIMITED`.
+Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `403 TICKET_SCOPE`, `404 NOT_FOUND`, `429 RATE_LIMITED`.
 
 <a id="get-v1-orgs-orgId-proposals-id"></a>
 
@@ -177,11 +179,14 @@ Read the audit log and its hash-chain check.
 The log covers the whole organisation, so a key limited to some vaults cannot read it.
 
 - **Who can call it:** Console session, or an API key with scope `read`. Owners, admins and viewers.
-- **Answers:** `200`. Every audit record, oldest first, and the result of verifying the chain.
+- **Query `after`** (optional, a whole number from 0 to 2147483647): Return the records after this sequence number (0 for the beginning). Asks for one page instead of the whole log.
+- **Query `limit`** (optional, a whole number from 1 to 1000): How many records a page holds. Default 1000. Asks for one page instead of the whole log.
+- **Answers:** `200`. Without `after` or `limit`: every audit record, oldest first, with the result of verifying the chain. With either: one page of records and no `verification` (checking the chain takes the whole log); each record names the hash of the one before it, so a caller checks a page against the page before.
 
 | Answer field | Meaning |
 | --- | --- |
 | `records` | The records: sequence number, event, subject, actor, payload, time, hash and previous hash. |
+| `head` | Where the chain ends: `count`, the number of records, and `head`, the hash of the last one (64 zeros for an empty log). |
 | `verification` | Whether the hash chain verifies, and where it breaks if it does not. |
 
 Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `403 TICKET_SCOPE`, `429 RATE_LIMITED`.

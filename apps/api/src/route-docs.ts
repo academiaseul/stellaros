@@ -70,8 +70,8 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
   },
   'GET /v1/orgs/:orgId/proposals': {
     group: 'payments',
-    summary: 'List the latest proposals.',
-    description: 'Newest first, at most 50. A key limited to some vaults sees only their proposals.',
+    summary: 'List proposals, newest first.',
+    description: 'One page at a time: 50 proposals unless `limit` says otherwise, at most 100. For the next page, pass the `proposalId` of the last proposal you received as `before`; a page with fewer proposals than you asked for is the last one. A key limited to some vaults sees only their proposals.',
     auth: 'session-or-key',
     scope: 'read',
     roles: READERS,
@@ -95,7 +95,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
         needsMe: 'Whether the caller holds a key that has not signed an open round.',
       },
     },
-    errors: [...KEY, ...ROLE],
+    errors: [...KEY, ...ROLE, 'NOT_FOUND'],
   },
   'GET /v1/orgs/:orgId/proposals/:id': {
     group: 'payments',
@@ -168,8 +168,8 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     roles: 'Owners, admins and viewers.',
     success: {
       status: [200],
-      description: 'Every audit record, oldest first, and the result of verifying the chain.',
-      fields: { records: 'The records: sequence number, event, subject, actor, payload, time, hash and previous hash.', verification: 'Whether the hash chain verifies, and where it breaks if it does not.' },
+      description: 'Without `after` or `limit`: every audit record, oldest first, with the result of verifying the chain. With either: one page of records and no `verification` (checking the chain takes the whole log); each record names the hash of the one before it, so a caller checks a page against the page before.',
+      fields: { records: 'The records: sequence number, event, subject, actor, payload, time, hash and previous hash.', head: 'Where the chain ends: `count`, the number of records, and `head`, the hash of the last one (64 zeros for an empty log).', verification: 'Whether the hash chain verifies, and where it breaks if it does not.' },
     },
     errors: [...KEY, ...ROLE],
   },

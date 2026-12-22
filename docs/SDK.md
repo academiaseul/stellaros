@@ -52,7 +52,20 @@ if (done.state === 'CONFIRMED') console.log('paid');
 - **Proposing moves nothing.** The answer is the proposal and what its transaction would do. The payment happens only when enough approvers have signed.
 - **`waitUntilFinal`** reads the proposal every 3 seconds until it is `CONFIRMED`, `FAILED_ONCHAIN`, `BLOCKED`, `REJECTED`, `EXPIRED`, `CANCELLED` or `STALE`, and returns it; check `state`. Only `CONFIRMED` means paid. `STALE` means the vault's sequence number was used by another transaction: this payment's transaction can no longer run and nothing was paid, so propose it again with a new idempotency key. A read that fails for a passing reason (no answer, a `429`, a `502`, `503` or `504`) does not end the wait; any other error does. After 10 minutes (or `timeoutMs`) it throws `StellarOSWaitTimeoutError`. That cancels nothing: people may still be signing. With webhooks you do not need to wait like this.
 
-Other reads: `payments.get(id)`, `payments.list()` (the latest 50), `stellaros.openapi()`.
+Other reads: `payments.get(id)`, `stellaros.openapi()`.
+
+## List payments
+
+```ts
+// Every proposal, newest first. Pages are read as you go; stop reading and it stops asking.
+for await (const p of stellaros.payments.all()) console.log(p.proposalId, p.state, p.amount, p.asset);
+
+// Or one page at a time: 50 unless you say otherwise, at most 100.
+const first = await stellaros.payments.list({ limit: 20 });
+const next = await stellaros.payments.list({ limit: 20, before: first.at(-1)?.proposalId });
+```
+
+A page with fewer proposals than you asked for is the last one. A payment proposed while you are paging does not shift the pages and nothing is returned twice, because each page continues from a proposal, not from a position. Paging needs a server that has it (22 December 2026 or later); against an older one `payments.all()` stops with an error instead of repeating itself.
 
 ## Errors and retries
 
@@ -73,11 +86,13 @@ const { check, records } = await stellaros.audit.verify();
 if (!check.ok) throw new Error(`audit chain broken at record ${check.brokenAt}: ${check.reason}`);
 saveSomewhere({ count: check.count, head: check.head });
 
-// Next time: also check that nothing seen before was rewritten or dropped.
+// Next time: read only what is new, and check that it continues the history seen before.
 const next = await stellaros.audit.verify({ after: loadFromSomewhere() });
 ```
 
-`audit.read()` returns the records with the server's own check of them. `audit.verify()` repeats that check on your machine, so you do not take the server's word: each record's hash must cover its content and the hash before it.
+`audit.verify()` reads the log up to 1000 records at a time and checks it on your machine, so you do not take the server's word: each record's hash must cover its content and the hash before it, and the records read must end where the server says the chain ends. Without `after` it reads the whole log and `records` is all of it. With `after` it asks again for the record you saw last, which must still have the same hash, then reads and checks only what follows; `records` then holds only the new ones. That shows the log still continues the history you checked before: one replaced by another history, or cut short, fails. It does not read the earlier records again, so it does not show the server still stores them unchanged; `audit.verify({ after, full: true })` reads and checks the whole log again. One call reads at most 1,000,000 records (`maxRecords`); a longer log fails the check. It needs a server that pages the audit log (22 December 2026 or later) and fails the check, saying so, against one that does not.
+
+`audit.read()` returns the whole log in one answer with the server's own check of it, and `audit.page({ after, limit })` returns one page (at most 1000 records) without that check.
 
 What this shows and does not show:
 
@@ -85,7 +100,7 @@ What this shows and does not show:
 - On its own it cannot show that the newest records were not held back, or that the whole history was not replaced by another consistent one. Passing the `count` and `head` of an earlier check as `after` closes that gap for everything you had seen by then.
 - A key limited to some vaults cannot read the audit log.
 
-`verifyAuditChain(records, { after })` does the same on records you already hold. An `after` that is not the `{ count, head }` of an earlier check fails the check too, so a lost or damaged reference is never taken for "nothing to compare".
+`verifyAuditChain(records, { after })` checks a whole chain you already hold, and `verifyAuditChain(newRecords, { from })` checks only a continuation of one. A reference that is not the `{ count, head }` of an earlier check fails the check too, so a lost or damaged reference is never taken for "nothing to compare".
 
 ## Verify a webhook
 
@@ -115,4 +130,4 @@ app.post('/stellaros', express.raw({ type: 'application/json' }), async (req, re
 ## How it is tested
 
 - `packages/sdk/test`: the client against a scripted `fetch` (what it refuses, what it sends, when it retries, that the key never leaks).
-- `apps/api/test/sdk.test.ts`: the client against the real server code, with no network: a payment from proposal to confirmation, every answer's fields against the client's types (the lists are tied to the types by the compiler), the server's error codes, the rate limit, two identical proposals at the same moment, the audit check against the server's own verifier and against a server that lies, and real signed webhook deliveries.
+- `apps/api/test/sdk.test.ts`: the client against the real server code, with no network: a payment from proposal to confirmation, every answer's fields against the client's types (the lists are tied to the types by the compiler), the server's error codes, the rate limit, two identical proposals at the same moment, paging through proposals and the audit log, the audit check against the server's own verifier and against a server that lies, and real signed webhook deliveries.

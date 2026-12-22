@@ -191,7 +191,7 @@ describe('a payment from proposal to confirmation', () => {
     const SUMMARY = names<ProposalSummary>()({ proposalId: 1, state: 1, createdAt: 1, walletId: 1, vault: 1, amount: 1, asset: 1, destination: 1, memo: 1, roundId: 1, roundState: 1, signatures: 1, needsMe: 1 });
     const VAULT = names<Vault>()({ walletId: 1, purpose: 1, address: 1, status: 1, importedStatus: 1, thresholds: 1, signers: 1, ledger: 1, findings: 1, unknownKeys: 1, reliesOnDeclared: 1 });
     const SIGNER = names<VaultSigner>()({ key: 1, weight: 1, displayName: 1, deviceClass: 1, declared: 1 });
-    const TRAIL = names<AuditTrail>()({ records: 1, verification: 1 });
+    const TRAIL = names<AuditTrail>()({ records: 1, verification: 1, head: 1 });
     const RECORD = names<AuditRecord>()({ orgId: 1, seq: 1, prevHash: 1, hash: 1, eventType: 1, subjectRef: 1, actor: 1, payload: 1, at: 1 });
     const EXPLANATION = names<Explanation>()({ version: 1, network: 1, txHash: 1, operations: 1, warnings: 1, completeness: 1 });
     const OPERATION = names<OperationExplanation>()({ index: 1, type: 1, summary: 1, fields: 1, fullyExplained: 1 });
@@ -374,7 +374,12 @@ describe('the audit log, checked on the caller’s machine', () => {
     expect((await stellaros.audit.verify()).check).toMatchObject({ ok: false, reason: expect.stringMatching(/altered/) });
     lie((t) => void t.records.splice(2, 1));
     expect((await stellaros.audit.verify()).check).toMatchObject({ ok: false, reason: expect.stringMatching(/missing/) });
-    lie((t) => void t.records.pop()); // the newest record withheld: consistent on its own...
+    lie((t) => void t.records.pop()); // the newest record withheld, while the answer still says where the chain really ends
+    expect((await stellaros.audit.verify()).check).toMatchObject({ ok: false, reason: expect.stringMatching(/records but the records read end at/) });
+    lie((t) => {
+      t.records.pop(); // withheld, and the end moved back to match: consistent on its own...
+      if (t.records.length) t.head = { count: t.records.at(-1)!.seq, head: t.records.at(-1)!.hash };
+    });
     expect((await stellaros.audit.verify()).check.ok).toBe(true);
     expect((await stellaros.audit.verify({ after: first.check })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/shorter/) }); // ...but not against what was seen before
     lie((t) => void t.records.forEach((r) => (r.orgId = other)));
@@ -382,6 +387,203 @@ describe('the audit log, checked on the caller’s machine', () => {
     rewrite = (_p, body) => body;
     await stellaros.payments.propose({ ...payment('invoice-1043'), walletId: walletB });
     expect((await stellaros.audit.verify({ after: first.check })).check).toMatchObject({ ok: true }); // an honest chain that grew
+  });
+});
+
+describe('paging', () => {
+  /**
+   * Seven finished payments from one vault (a vault has one open payment at a time). Their creation
+   * times are then set by hand, because the database's clock writes them: three in the very same
+   * instant, three in one millisecond but microseconds apart, one a second later.
+   */
+  async function seven(stellaros: StellarOS): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < 7; i++) {
+      const p = await stellaros.payments.propose(payment(`invoice-70${i}`));
+      await approve(p.roundId!);
+      ids.push(p.proposalId);
+    }
+    const at = ['12:00:00.123456', '12:00:00.123456', '12:00:00.123456', '12:00:00.123100', '12:00:00.123500', '12:00:00.123900', '12:00:01.000000'];
+    for (const [i, id] of ids.entries()) await db.query('UPDATE proposals SET created_at = $2::timestamptz WHERE id = $1', [id, `2026-12-22 ${at[i]!}+00`]);
+    return ids;
+  }
+
+  it('proposals come a page at a time, newest first, each exactly once, and the iterator reads them all', async () => {
+    const stellaros = sdk((await apiKey()).key);
+    const made = await seven(stellaros);
+    const everything = await stellaros.payments.list();
+    expect(everything.map((p) => p.proposalId).sort()).toEqual([...made].sort());
+    const order = everything.map((p) => p.proposalId);
+    // Newest first; within one instant, by id. Times a microsecond apart are still in order.
+    const same = made.slice(0, 3).sort().reverse();
+    expect(order).toEqual([made[6], made[5], made[4], ...same, made[3]]);
+
+    const first = await stellaros.payments.list({ limit: 3 });
+    const second = await stellaros.payments.list({ limit: 3, before: first.at(-1)!.proposalId });
+    const third = await stellaros.payments.list({ limit: 3, before: second.at(-1)!.proposalId });
+    expect([first, second, third].map((p) => p.length)).toEqual([3, 3, 1]);
+    expect([...first, ...second, ...third].map((p) => p.proposalId)).toEqual(order);
+    expect(await stellaros.payments.list({ limit: 3, before: third.at(-1)!.proposalId })).toEqual([]);
+    expect(requests.at(-1)!.path).toBe(`/v1/orgs/${org}/proposals`);
+
+    for (const pageSize of [1, 2, 3, 4, 5, 6, 7, 100]) {
+      const seen: string[] = [];
+      for await (const p of stellaros.payments.all({ pageSize })) seen.push(p.proposalId);
+      expect(seen, `pageSize ${pageSize}`).toEqual(order);
+    }
+    // Stopping early stops asking.
+    const before = requests.length;
+    for await (const p of stellaros.payments.all({ pageSize: 2 })) if (p.proposalId === order[2]) break;
+    expect(requests.length - before).toBe(2);
+
+    // A payment proposed while someone is paging does not shift or repeat what they read.
+    const page1 = await stellaros.payments.list({ limit: 4 });
+    const extra = await stellaros.payments.propose({ ...payment('invoice-799'), walletId: walletB });
+    await db.query("UPDATE proposals SET created_at = '2026-12-22 13:00:00+00' WHERE id = $1", [extra.proposalId]);
+    const page2 = await stellaros.payments.list({ limit: 4, before: page1.at(-1)!.proposalId });
+    expect([...page1, ...page2].map((p) => p.proposalId)).toEqual(order);
+    expect((await stellaros.payments.list({ limit: 1 }))[0]!.proposalId).toBe(extra.proposalId);
+  });
+
+  it('the server refuses a page size or a cursor it cannot use, and a cursor from somewhere the caller cannot see', async () => {
+    const k = await apiKey();
+    const stellaros = sdk(k.key);
+    const p = await stellaros.payments.propose(payment());
+    const raw = (query: string, key = k.key) => app.inject({ method: 'GET', url: `/v1/orgs/${org}/proposals?${query}`, headers: { authorization: `Bearer ${key}` } });
+    for (const query of ['limit=0', 'limit=101', 'limit=abc', 'limit=1.5', 'before=nope', `before=${p.proposalId}x`]) {
+      const r = await raw(query);
+      expect(`${r.statusCode} ${r.json().error?.code}`, query).toBe('400 BAD_REQUEST');
+    }
+    expect((await raw('limit=100')).statusCode).toBe(200);
+    expect((await raw(`before=${p.proposalId}`)).json()).toEqual([]);
+    expect(`${(await raw('before=00000000-0000-4000-8000-000000000000')).statusCode}`).toBe('404');
+    // A key limited to another vault cannot page from, or learn of, this vault's proposal.
+    const limited = await apiKey({ name: 'one vault', scopes: ['propose', 'read'], walletIds: [walletB] });
+    const hidden = await raw(`before=${p.proposalId}`, limited.key);
+    expect(`${hidden.statusCode} ${hidden.json().error.code}`).toBe('404 NOT_FOUND');
+    await expect(sdk(limited.key).payments.list({ before: p.proposalId })).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    // Another organisation's proposal is no cursor either.
+    const cy = await login('cy@acme.test');
+    const bo = await login('bo@beta.test');
+    expect((await app.inject({ method: 'GET', url: `/v1/orgs/${other}/proposals?before=${p.proposalId}`, headers: { cookie: bo } })).statusCode).toBe(404);
+    // The console's own call, without parameters, is unchanged: the latest 50 of, here, 61.
+    await db.query(
+      `WITH copies AS (
+         INSERT INTO proposals (id, org_id, wallet_id, intent_type, origin, created_by, idempotency_key, state, created_at)
+         SELECT gen_random_uuid(), org_id, wallet_id, intent_type, origin, created_by, 'copy-' || n, 'CANCELLED', created_at - (n || ' minutes')::interval
+         FROM proposals, generate_series(1, 60) AS n WHERE id = $1
+         RETURNING id)
+       INSERT INTO proposal_revisions (proposal_id, rev, intent)
+       SELECT copies.id, 1, rv.intent FROM copies, proposal_revisions rv WHERE rv.proposal_id = $1 AND rv.rev = 1`,
+      [p.proposalId],
+    );
+    const plain = await app.inject({ method: 'GET', url: `/v1/orgs/${org}/proposals`, headers: { cookie: cy } });
+    expect(plain.json()).toHaveLength(50);
+    expect(plain.json()[0].proposalId).toBe(p.proposalId);
+    expect((await raw('limit=100')).json()).toHaveLength(61);
+    expect((await raw(`limit=100&before=${plain.json()[49].proposalId}`)).json()).toHaveLength(11);
+    // The client refuses the same before sending.
+    const sent = requests.length;
+    for (const o of [{ limit: 0 }, { limit: 101 }, { limit: 2.5 }, { limit: Number.NaN }, { before: '../x' }, { before: `${p.proposalId}&limit=100` }]) await expect(stellaros.payments.list(o), JSON.stringify(o)).rejects.toThrow(/limit|before/);
+    expect(() => stellaros.payments.all({ pageSize: 0 })).toThrow(/pageSize/);
+    expect(requests.length).toBe(sent);
+  });
+
+  it('the audit log comes in pages that join up into the whole log, with where the chain ends', async () => {
+    const stellaros = sdk((await apiKey()).key);
+    const p = await stellaros.payments.propose(payment());
+    await approve(p.roundId!);
+    const whole = await stellaros.audit.read();
+    expect(whole.verification).toMatchObject({ ok: true, count: whole.records.length });
+    expect(whole.head).toEqual({ count: whole.records.length, head: whole.records.at(-1)!.hash });
+    expect(whole.records.length).toBeGreaterThan(8);
+
+    const joined = [];
+    for (let after = 0; ; ) {
+      const page = await stellaros.audit.page({ after, limit: 4 });
+      expect(Object.keys(page).sort()).toEqual(['head', 'records']); // no server check on a page
+      expect(page.head).toEqual(whole.head);
+      joined.push(...page.records);
+      if (page.records.length < 4) break;
+      expect(page.records.map((r) => r.seq)).toEqual([after + 1, after + 2, after + 3, after + 4]);
+      after = page.records.at(-1)!.seq;
+    }
+    expect(joined).toEqual(whole.records);
+    expect((await stellaros.audit.page({ after: whole.head.count })).records).toEqual([]);
+    expect((await stellaros.audit.page({ after: 9999 })).records).toEqual([]);
+    expect((await stellaros.audit.page()).records).toEqual(whole.records);
+
+    const k = requests.at(-1)!.headers;
+    for (const query of ['after=-1', 'after=x', 'limit=0', 'limit=1001', 'after=1.5', 'after=2147483648']) {
+      const r = await app.inject({ method: 'GET', url: `/v1/orgs/${org}/audit?${query}`, headers: k });
+      expect(`${r.statusCode} ${r.json().error?.code}`, query).toBe('400 BAD_REQUEST');
+    }
+    const sent = requests.length;
+    for (const o of [{ after: -1 }, { limit: 0 }, { limit: 1001 }, { after: 1.5 }]) await expect(stellaros.audit.page(o), JSON.stringify(o)).rejects.toThrow(/after|limit/);
+    expect(requests.length).toBe(sent);
+    // A key limited to some vaults cannot read pages either.
+    const limited = sdk((await apiKey({ name: 'one vault', scopes: ['read'], walletIds: [walletB] })).key);
+    await expect(limited.audit.page({ after: 0, limit: 1 })).rejects.toMatchObject({ status: 403, code: 'API_KEY_SCOPE' });
+    // Pages are for the same people as the whole log: an owner yes; an approver, a preparer or another organisation's owner no.
+    const pageAs = async (email: string) => {
+      const r = await app.inject({ method: 'GET', url: `/v1/orgs/${org}/audit?after=0&limit=1`, headers: { cookie: await login(email) } });
+      return r.statusCode === 200 ? Object.keys(r.json()).sort().join() : `${r.statusCode} ${r.json().error.code}`;
+    };
+    expect(await pageAs('cy@acme.test')).toBe('head,records');
+    expect(await pageAs('ana@acme.test')).toBe('403 FORBIDDEN');
+    expect(await pageAs('pam@acme.test')).toBe('403 FORBIDDEN');
+    expect(await pageAs('bo@beta.test')).toBe('403 NOT_A_MEMBER');
+    // A session's whole log, as the console asks for it, keeps its shape and gains `head`.
+    const all = await app.inject({ method: 'GET', url: `/v1/orgs/${org}/audit`, headers: { cookie: await login('cy@acme.test') } });
+    expect(Object.keys(all.json()).sort()).toEqual(['head', 'records', 'verification']);
+    // `after` alone asks for a page of the default size.
+    const byAfter = await app.inject({ method: 'GET', url: `/v1/orgs/${org}/audit?after=2`, headers: k });
+    expect(Object.keys(byAfter.json()).sort()).toEqual(['head', 'records']);
+    expect(byAfter.json().records[0].seq).toBe(3);
+  });
+
+  it('a later check reads only what is new, and still catches a rewritten or shortened history', async () => {
+    const stellaros = sdk((await apiKey()).key);
+    const a = await stellaros.payments.propose(payment());
+    const first = await stellaros.audit.verify();
+    expect(first.check).toEqual(verifyChain(await readChain(db, org)));
+    if (!first.check.ok) return;
+    await approve(a.roundId!);
+
+    requests.length = 0;
+    const second = await stellaros.audit.verify({ after: first.check });
+    const all = await readChain(db, org);
+    expect(second.check).toEqual(verifyChain(all)); // counts the whole chain
+    expect(second.records).toEqual(all.slice(first.check.count)); // holds only the new records
+    expect(second.records.length).toBeGreaterThan(3);
+    expect(requests).toHaveLength(1);
+    // Nothing new: an empty answer, and still a check that the last record seen is there.
+    if (!second.check.ok) return;
+    const third = await stellaros.audit.verify({ after: second.check });
+    expect(third).toEqual({ check: second.check, records: [] });
+
+    const lie = (change: (page: { records: AuditTrail['records'] }) => void) => {
+      rewrite = (path, body) => {
+        if (!path.endsWith('/audit')) return body;
+        const page = JSON.parse(body) as { records: AuditTrail['records'] };
+        change(page);
+        return JSON.stringify(page);
+      };
+    };
+    lie((page) => void (page.records = [])); // the newest records withheld
+    expect((await stellaros.audit.verify({ after: second.check })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/shorter/) });
+    lie((page) => void (page.records[0]!.hash = 'f'.repeat(64))); // the record seen before is no longer the same
+    expect((await stellaros.audit.verify({ after: first.check })).check).toMatchObject({ ok: false, brokenAt: first.check.count, reason: expect.stringMatching(/rewritten/) });
+    lie((page) => void (page.records.at(-1)!.actor = 'person:someone-else')); // a new record altered
+    expect((await stellaros.audit.verify({ after: first.check })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/altered/) });
+    lie((page) => void page.records.splice(2, 1)); // a new record dropped
+    expect((await stellaros.audit.verify({ after: first.check })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/missing/) });
+    lie((page) => void page.records.forEach((r) => (r.orgId = other)));
+    expect((await stellaros.audit.verify({ after: first.check })).check).toMatchObject({ ok: false, reason: expect.stringMatching(/another organisation/) });
+    rewrite = (_p, body) => body;
+    for (const after of [{}, { count: 3 }, { count: -1, head: first.check.head }, { count: 0, head: first.check.head }, { count: 2, head: 'abc' }])
+      expect((await stellaros.audit.verify({ after: after as never })).check, JSON.stringify(after)).toMatchObject({ ok: false, brokenAt: 0, reason: expect.stringMatching(/earlier check/) });
+    expect((await stellaros.audit.verify({ after: { count: 0, head: '0'.repeat(64) } })).check).toEqual(second.check);
   });
 });
 

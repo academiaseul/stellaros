@@ -401,10 +401,24 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       return reply.status(201).send(await service.inviteMember({ ...req.body, orgId: req.params.orgId, actor: await actor(req, stepUp) }));
     },
   );
-  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/proposals', async (req) => {
-    const key = await withApiKey(req, req.params.orgId, 'read');
-    return service.listProposals(req.params.orgId, key ? key.personId : await actor(req), key?.walletIds ?? undefined);
-  });
+  app.get<{ Params: { orgId: string }; Querystring: { limit?: number; before?: string } }>(
+    '/v1/orgs/:orgId/proposals',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            limit: { type: 'integer', minimum: 1, maximum: 100, description: 'How many proposals to return. Default 50.' },
+            before: { ...uuid, description: 'The `proposalId` of the last proposal of the page before: the list continues with the ones older than it.' },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const key = await withApiKey(req, req.params.orgId, 'read');
+      return service.listProposals(req.params.orgId, key ? key.personId : await actor(req), key?.walletIds ?? undefined, req.query.limit ?? 50, req.query.before);
+    },
+  );
 
   if (opts.devAuth) {
     app.post<{ Body: { name: string; members: { displayName: string; role: Role; email?: string }[] } }>(
@@ -575,12 +589,28 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     });
   }
 
-  app.get<{ Params: { orgId: string } }>('/v1/orgs/:orgId/audit', async (req) => {
-    const key = await withApiKey(req, req.params.orgId, 'read');
-    // The audit log covers the whole organisation: a key limited to some vaults cannot read it.
-    if (key?.walletIds) throw new ServiceError('API_KEY_SCOPE', 403, 'an API key limited to some vaults cannot read the audit log');
-    return service.auditTrail(req.params.orgId, key ? key.personId : await actor(req));
-  });
+  app.get<{ Params: { orgId: string }; Querystring: { after?: number; limit?: number } }>(
+    '/v1/orgs/:orgId/audit',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            after: { type: 'integer', minimum: 0, maximum: 2147483647, description: 'Return the records after this sequence number (0 for the beginning). Asks for one page instead of the whole log.' },
+            limit: { type: 'integer', minimum: 1, maximum: 1000, description: 'How many records a page holds. Default 1000. Asks for one page instead of the whole log.' },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const key = await withApiKey(req, req.params.orgId, 'read');
+      // The audit log covers the whole organisation: a key limited to some vaults cannot read it.
+      if (key?.walletIds) throw new ServiceError('API_KEY_SCOPE', 403, 'an API key limited to some vaults cannot read the audit log');
+      const who = key ? key.personId : await actor(req);
+      if (req.query.after === undefined && req.query.limit === undefined) return service.auditTrail(req.params.orgId, who);
+      return service.auditPage(req.params.orgId, who, req.query.after ?? 0, req.query.limit ?? 1000);
+    },
+  );
 
   // ------------------------------------------------------------------------------------------
   // API keys for systems. Managed from the console only: a session cookie from the console origin,

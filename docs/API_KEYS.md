@@ -61,9 +61,9 @@ Routes that accept a key:
 | Route | Scope |
 | --- | --- |
 | `POST /v1/orgs/{orgId}/proposals` | `propose` |
-| `GET /v1/orgs/{orgId}/proposals` and `/proposals/{id}` | `read` |
+| `GET /v1/orgs/{orgId}/proposals` (a page at a time: `limit`, `before`) and `/proposals/{id}` | `read` |
 | `GET /v1/orgs/{orgId}/wallets` | `read` |
-| `GET /v1/orgs/{orgId}/audit` | `read` (not for a key limited to some vaults: the log covers the whole organisation) |
+| `GET /v1/orgs/{orgId}/audit` (whole, or a page at a time: `after`, `limit`) | `read` (not for a key limited to some vaults: the log covers the whole organisation) |
 
 In the audit log, a proposal made with a key has the actor `apikey:<prefix>` and names the person the key acts for (`onBehalfOf`).
 
