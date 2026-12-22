@@ -63,7 +63,7 @@
       ]
     },
     {
-      "source": "/(favicon\\.png|index\\.html|og-es\\.png|og\\.png|robots\\.txt|security\\.css|security\\.html|site\\.css|site\\.js|sitemap\\.xml)",
+      "source": "/(favicon\\.png|favicon\\.svg|index\\.html|og-es\\.png|og\\.png|robots\\.txt|security\\.css|security\\.html|site\\.css|site\\.js|sitemap\\.xml)",
       "headers": [
         {
           "key": "Content-Security-Policy",

@@ -54,8 +54,11 @@ writeFileSync(
   join(SITE, 'explain', 'index.html'),
   explainPage
     .replace('src="/app.js"', 'src="app.js"')
-    .replace('</head>', '<link rel="icon" href="../favicon.png" type="image/png">\n</head>')
-    .replace('<main>', '<main>\n  <p class="hint"><a href="../">&larr; StellarOS</a></p>'),
+    .replace('</head>', '<link rel="icon" href="../favicon.svg" type="image/svg+xml">\n<link rel="alternate icon" href="../favicon.png" type="image/png">\n</head>')
+    // inside the site the header's links stay on this deployment (a preview stays a preview)
+    .replaceAll('href="https://stellaros.org/demo/"', 'href="../demo/"')
+    .replaceAll('href="https://stellaros.org/security.html"', 'href="../security.html"')
+    .replaceAll('href="https://stellaros.org/"', 'href="../"'),
 );
 const shipped = readdirSync(SITE, { recursive: true, encoding: 'utf8' }).filter((f) => statSync(join(SITE, f)).isFile()).sort();
 
