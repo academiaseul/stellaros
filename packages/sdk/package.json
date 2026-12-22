@@ -1,0 +1,11 @@
+{
+  "name": "@stellaros/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "TypeScript client for the StellarOS developer API: propose payments, read proposals with their explanation, vaults and the audit log, check the audit chain yourself, and verify signed webhooks. It never signs a transaction and holds no Stellar key.",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

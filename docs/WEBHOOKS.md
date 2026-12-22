@@ -100,7 +100,7 @@ function verify(secret, header, rawBody) {
 }
 ```
 
-The server's own version of this check, `verifyWebhookSignature` in `apps/api/src/webhooks.ts`, is what the tests use.
+The server's own version of this check, `verifyWebhookSignature` in `apps/api/src/webhooks.ts`, is what the tests use. From TypeScript, `verifyWebhook` in the [SDK](SDK.md#verify-a-webhook) does this and returns the typed event.
 
 ## Delivery, retries and order
 

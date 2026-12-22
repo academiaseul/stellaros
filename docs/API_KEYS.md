@@ -74,10 +74,10 @@ In the audit log, a proposal made with a key has the actor `apikey:<prefix>` and
 | 401 | `UNAUTHENTICATED` | the key is unknown, malformed or revoked |
 | 403 | `API_KEY_SCOPE` | the key lacks the scope, is for another organisation or vault, the route never accepts keys, or its creator lost the role |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | the `Idempotency-Key` belongs to another request |
-| 429 | `RATE_LIMITED` | more than 120 requests in one clock minute with this key (refused requests count too) |
+| 429 | `RATE_LIMITED` | more than 120 requests in one clock minute with this key (refused requests count too). The `Retry-After` header gives the seconds left in that minute. |
 
 Every route, its request fields and every error code: [API.md](API.md), and the same as an OpenAPI 3.1 document in [openapi.json](openapi.json).
 
 ## Not built yet
 
-Keys are created through the API; the console's Team screen does not have a panel for them yet. To be told when a payment moves instead of asking, see [signed webhooks](WEBHOOKS.md). The SDK is the next step in the [roadmap](../ROADMAP.md).
+Keys are created through the API; the console's Team screen does not have a panel for them yet. To be told when a payment moves instead of asking, see [signed webhooks](WEBHOOKS.md). From TypeScript, the [SDK](SDK.md) wraps all of this.
