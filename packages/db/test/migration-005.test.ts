@@ -16,7 +16,7 @@ describe('migration 005_key_registration', () => {
       await db.query('INSERT INTO persons (id, display_name) VALUES ($1, $2)', [PERSON, 'Ana']);
       await db.query(`INSERT INTO signing_keys (public_key, person_id, device_class, verified_at) VALUES ($1, $2, 'ledger', '2026-10-01T10:00:00Z')`, [KEY, PERSON]);
 
-      expect(await applyMigrations(db, all)).toEqual(['005_key_registration.sql', '006_api_keys.sql', '007_webhooks.sql']);
+      expect(await applyMigrations(db, all)).toEqual(['005_key_registration.sql', '006_api_keys.sql', '007_webhooks.sql', '008_webhook_secret_rotation.sql']);
       const row = (await db.query<{ registered_via: string; created_at: Date; declared_hardware: boolean; message: string | null; proof: string | null }>('SELECT registered_via, created_at, declared_hardware, message, proof FROM signing_keys')).rows[0]!;
       expect(row).toMatchObject({ registered_via: 'development', declared_hardware: false, message: null, proof: null });
       expect(new Date(row.created_at).toISOString()).toBe('2026-10-01T10:00:00.000Z');

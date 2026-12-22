@@ -1779,7 +1779,8 @@
               "events": "The event types it receives, or `null` for every type.",
               "createdBy": "The person who added it.",
               "createdAt": "When it was added.",
-              "deletedAt": "When it was deleted, or `null`."
+              "deletedAt": "When it was deleted, or `null`.",
+              "secretRotatedAt": "When its signing secret was last replaced, or `null` if it still has its first one."
             }
           },
           "400": {
@@ -2024,6 +2025,107 @@
               "BAD_ORIGIN",
               "FORBIDDEN",
               "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/webhooks/{id}/rotate-secret": {
+      "post": {
+        "operationId": "postOrgsOrgIdWebhooksIdRotateSecret",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Replace a webhook address’s signing secret.",
+        "description": "For a secret that may have leaked. The answer holds the new secret once; the server does not store it. The change is immediate: every attempt that starts after it is signed with the new secret, deliveries still waiting or being retried included; a request already on its way can still arrive signed with the old one. Until your server has the new secret it will refuse what arrives; answer those requests with an error status and they are tried again within the usual 8 attempts, which replacing the secret does not extend. Each call makes another new secret.\n\n**Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address has a new signing secret.",
+            "x-fields": {
+              "id": "Id of the address.",
+              "secret": "The new signing secret, `whsec_…`. Shown this once.",
+              "secretRotatedAt": "When it was replaced."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`STEP_UP_REQUIRED`: This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "STEP_UP_REQUIRED"
             ],
             "content": {
               "application/json": {

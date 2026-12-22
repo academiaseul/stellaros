@@ -11,8 +11,9 @@
  * audit record (invariant 6), so the log is the outbox: a webhook cannot report something that did
  * not happen, and each event names the audit record it came from (sequence number and hash).
  *
- * The signing secret is never stored. It is derived from the server's WEBHOOK_SIGNING_KEY and the
- * endpoint's id, so a copy of the database holds no secret. That key signs notifications only: it
+ * The signing secret is never stored. It is derived from the server's WEBHOOK_SIGNING_KEY, the
+ * endpoint's id and the number of times its secret was replaced, so a copy of the database holds
+ * no secret. That key signs notifications only: it
  * is not a Stellar key and can sign no transaction (invariant 1).
  *
  * This file makes no network call itself: the transport is passed in (webhook-transport.ts in
@@ -162,6 +163,8 @@ interface EndpointRow {
   cursor_seq: number;
   created_at: string | Date;
   deleted_at: string | Date | null;
+  secret_version: number;
+  secret_rotated_at: string | Date | null;
 }
 
 export class WebhookService {
@@ -190,9 +193,13 @@ export class WebhookService {
     return (this.opts.now ?? (() => new Date()))();
   }
 
-  /** The endpoint's signing secret. Derived, never stored. */
-  private secret(endpointId: string): string {
-    return WEBHOOK_SECRET_PREFIX + createHmac('sha256', this.signingKey).update(`webhook-endpoint:${endpointId}`).digest('base64url');
+  /**
+   * The endpoint's signing secret. Derived, never stored. `version` counts from 1 and goes up each
+   * time the secret is replaced; version 1 is derived as it was before secrets could be replaced.
+   */
+  private secret(endpointId: string, version: number): string {
+    if (!Number.isInteger(version) || version < 1) throw new Error('webhook secret version must be a whole number from 1');
+    return WEBHOOK_SECRET_PREFIX + createHmac('sha256', this.signingKey).update(version === 1 ? `webhook-endpoint:${endpointId}` : `webhook-endpoint:${endpointId}:v${version}`).digest('base64url');
   }
 
   private async requireOwnerOrAdmin(orgId: string, personId: string) {
@@ -203,7 +210,7 @@ export class WebhookService {
 
   /** `url` is the full address while live, and only its origin once deleted. */
   private view(r: EndpointRow) {
-    return { id: r.id, url: r.url, events: r.events, createdBy: r.created_by, createdAt: iso(r.created_at), deletedAt: iso(r.deleted_at) };
+    return { id: r.id, url: r.url, events: r.events, createdBy: r.created_by, createdAt: iso(r.created_at), deletedAt: iso(r.deleted_at), secretRotatedAt: iso(r.secret_rotated_at) };
   }
 
   /** Register an address. The answer holds the signing secret: it is not shown again. */
@@ -223,7 +230,7 @@ export class WebhookService {
       const record = await appendAudit(t, { orgId: input.orgId, eventType: 'webhook.created', subjectRef: `webhook:${id}`, actor: `person:${input.actor}`, payload: { host: new URL(url).host, events }, at });
       // Events start after this record: the endpoint hears only what happens from now on.
       await t.query('INSERT INTO webhook_endpoints (id, org_id, created_by, url, events, cursor_seq, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)', [id, input.orgId, input.actor, url, events, record.seq, at]);
-      return { id, url, events, createdAt: at, secret: this.secret(id) };
+      return { id, url, events, createdAt: at, secret: this.secret(id, 1) };
     });
   }
 
@@ -250,6 +257,26 @@ export class WebhookService {
       await t.query(`UPDATE webhook_deliveries SET status = 'cancelled', last_error = 'endpoint_deleted', finished_at = $2 WHERE endpoint_id = $1 AND status = 'pending'`, [endpointId, at]);
       await appendAudit(t, { orgId, eventType: 'webhook.deleted', subjectRef: `webhook:${endpointId}`, actor: `person:${actor}`, payload: {}, at });
       return { id: endpointId, deletedAt: at };
+    });
+  }
+
+  /**
+   * Replace an address's signing secret, at once. The answer holds the new secret: it is not shown
+   * again. Every attempt that starts after this commits is signed with the new secret, deliveries
+   * still waiting or being retried included. An attempt already in flight was signed with the old
+   * one. A delivery gets no extra attempts.
+   */
+  async rotateSecret(orgId: string, actor: string, endpointId: string) {
+    await this.requireOwnerOrAdmin(orgId, actor);
+    const at = this.now().toISOString();
+    return this.db.tx(async (t) => {
+      const row = (await t.query<EndpointRow>('SELECT * FROM webhook_endpoints WHERE id = $1 AND org_id = $2 FOR UPDATE', [endpointId, orgId])).rows[0];
+      if (!row || row.deleted_at !== null) throw err('NOT_FOUND', 404, 'webhook not found');
+      const version = row.secret_version + 1;
+      await t.query('UPDATE webhook_endpoints SET secret_version = $2, secret_rotated_at = $3 WHERE id = $1', [endpointId, version, at]);
+      // The log says that it happened and who did it, never the secret.
+      await appendAudit(t, { orgId, eventType: 'webhook.secret_rotated', subjectRef: `webhook:${endpointId}`, actor: `person:${actor}`, payload: { version }, at });
+      return { id: endpointId, secret: this.secret(endpointId, version), secretRotatedAt: at };
     });
   }
 
@@ -408,10 +435,10 @@ export class WebhookService {
     const now = this.now();
     // Take the delivery: move its next attempt forward so no other worker sends it meanwhile.
     const taken = (
-      await this.db.query<{ id: string; endpoint_id: string; org_id: string; event_id: string; event_type: string; body: string; attempts: number; url: string }>(
+      await this.db.query<{ id: string; endpoint_id: string; org_id: string; event_id: string; event_type: string; body: string; attempts: number; url: string; secret_version: number }>(
         `UPDATE webhook_deliveries d SET attempts = d.attempts + 1, next_attempt_at = $3 FROM webhook_endpoints e
          WHERE d.id = $1 AND d.status = 'pending' AND d.next_attempt_at <= $2 AND d.attempts < $4 AND e.id = d.endpoint_id AND e.deleted_at IS NULL
-         RETURNING d.id, d.endpoint_id, d.org_id, d.event_id, d.event_type, d.body, d.attempts, e.url`,
+         RETURNING d.id, d.endpoint_id, d.org_id, d.event_id, d.event_type, d.body, d.attempts, e.url, e.secret_version`,
         [deliveryId, now.toISOString(), new Date(now.getTime() + LEASE_MS).toISOString(), WEBHOOK_MAX_ATTEMPTS],
       )
     ).rows[0];
@@ -432,7 +459,7 @@ export class WebhookService {
         headers: {
           'content-type': 'application/json',
           'user-agent': 'StellarOS-Webhooks/1',
-          'stellaros-signature': signWebhook(this.secret(taken.endpoint_id), timestamp, taken.body),
+          'stellaros-signature': signWebhook(this.secret(taken.endpoint_id, taken.secret_version), timestamp, taken.body),
           'stellaros-event-id': taken.event_id,
           'stellaros-event-type': taken.event_type,
           'stellaros-delivery-id': taken.id,

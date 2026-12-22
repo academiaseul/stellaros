@@ -3,6 +3,7 @@
  * nothing private in them), how failures are retried and given up on, and where the server refuses
  * to send (private and internal addresses).
  */
+import { createHmac } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer, type AddressInfo, type Server as NetServer } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -232,6 +233,158 @@ describe('managing webhook addresses', () => {
   });
 });
 
+describe('replacing a signing secret', () => {
+  const rotate = (cookie: string, id: string, orgId = org, origin = CONSOLE) => app.inject({ method: 'POST', url: `/v1/orgs/${orgId}/webhooks/${id}/rotate-secret`, headers: { cookie, origin } });
+  const sig = (i: number) => sent[i]!.headers['stellaros-signature']!;
+
+  it('gives a new secret once, signs everything after it with the new one and nothing with the old, and stores neither', async () => {
+    const cy = await login('cy@acme.test');
+    const e = (await add(cy)).json() as { id: string; secret: string };
+    await hooks.test(org, people.cy!, e.id);
+    await hooks.tick();
+    expect(verifyWebhookSignature(e.secret, sig(0), sent[0]!.body, { now })).toBe(true);
+
+    later(60_000);
+    const r = await rotate(cy, e.id);
+    expect(r.statusCode).toBe(200);
+    const fresh = r.json() as { id: string; secret: string; secretRotatedAt: string };
+    expect(Object.keys(fresh).sort()).toEqual(['id', 'secret', 'secretRotatedAt']);
+    expect(fresh).toMatchObject({ id: e.id, secretRotatedAt: now.toISOString() });
+    expect(fresh.secret).toMatch(/^whsec_[A-Za-z0-9_-]{43}$/);
+    expect(fresh.secret).not.toBe(e.secret);
+
+    await hooks.test(org, people.cy!, e.id);
+    await hooks.tick();
+    expect(sent).toHaveLength(2);
+    expect(verifyWebhookSignature(fresh.secret, sig(1), sent[1]!.body, { now })).toBe(true);
+    expect(verifyWebhookSignature(e.secret, sig(1), sent[1]!.body, { now })).toBe(false);
+
+    // Neither secret is in the database or the audit log; the log says who replaced it, and which time.
+    const stored = JSON.stringify([(await db.query('SELECT * FROM webhook_endpoints')).rows, (await db.query('SELECT * FROM webhook_deliveries')).rows]);
+    const log = await readChain(db, org);
+    for (const secret of [e.secret, fresh.secret]) {
+      expect(stored).not.toContain(secret.slice(6));
+      expect(JSON.stringify(log)).not.toContain(secret.slice(6));
+    }
+    expect(verifyChain(log)).toMatchObject({ ok: true });
+    expect(log.filter((a) => a.eventType === 'webhook.secret_rotated')).toMatchObject([{ subjectRef: `webhook:${e.id}`, actor: `person:${people.cy}`, payload: { version: 2 } }]);
+    // The list says when, never the secret.
+    const list = await app.inject({ method: 'GET', url: `/v1/orgs/${org}/webhooks`, headers: { cookie: cy } });
+    expect(list.json()).toMatchObject([{ id: e.id, secretRotatedAt: now.toISOString() }]);
+    expect(list.body).not.toContain('whsec_');
+
+    // Each call makes another secret, and only the latest signs.
+    const third = (await rotate(cy, e.id)).json() as { secret: string };
+    expect(new Set([e.secret, fresh.secret, third.secret]).size).toBe(3);
+    await hooks.test(org, people.cy!, e.id);
+    await hooks.tick();
+    expect([e.secret, fresh.secret, third.secret].map((secret) => verifyWebhookSignature(secret, sig(2), sent[2]!.body, { now }))).toEqual([false, false, true]);
+    // Another server with the same signing key works out the same secret: it depends on nothing but the key, the id and the count.
+    const twin = new WebhookService(db, svc, { signingKey: SIGNING_KEY, transport, now: () => now });
+    await hooks.test(org, people.cy!, e.id);
+    await twin.tick();
+    expect(verifyWebhookSignature(third.secret, sig(3), sent[3]!.body, { now })).toBe(true);
+  });
+
+  it('a delivery that was waiting or being retried is signed with the new secret on its next attempt, with the same body', async () => {
+    const e = await endpoint();
+    answer = async () => ({ status: 500 });
+    await hooks.test(org, people.cy!, e.id);
+    await hooks.tick();
+    expect(verifyWebhookSignature(e.secret, sig(0), sent[0]!.body, { now })).toBe(true);
+    const fresh = await hooks.rotateSecret(org, people.cy!, e.id);
+    answer = async () => ({ status: 200 });
+    later(WEBHOOK_BACKOFF_MS[0]! + 1000);
+    await hooks.tick();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.body).toBe(sent[0]!.body);
+    expect(sent[1]!.headers['stellaros-delivery-attempt']).toBe('2');
+    expect(verifyWebhookSignature(fresh.secret, sig(1), sent[1]!.body, { now })).toBe(true);
+    expect(verifyWebhookSignature(e.secret, sig(1), sent[1]!.body, { now })).toBe(false);
+
+    // A payment's events that were never sent before the change go out with the new secret too.
+    const p = await pay();
+    await p.sign('ana');
+    const newest = await hooks.rotateSecret(org, people.cy!, e.id);
+    const from = sent.length;
+    await drain();
+    expect(sent.length - from).toBeGreaterThanOrEqual(3);
+    for (const s of sent.slice(from)) expect([newest.secret, fresh.secret].map((secret) => verifyWebhookSignature(secret, s.headers['stellaros-signature']!, s.body, { now }))).toEqual([true, false]);
+  });
+
+  it('replacing the secret gives a delivery no extra attempts: one on its last attempt is given up on if the receiver still refuses', async () => {
+    const e = await endpoint();
+    answer = async () => ({ status: 401 });
+    await hooks.test(org, people.cy!, e.id);
+    await hooks.tick();
+    for (let attempt = 2; attempt < WEBHOOK_MAX_ATTEMPTS; attempt++) {
+      later(WEBHOOK_BACKOFF_MS[attempt - 2]! + 1000);
+      await hooks.tick();
+    }
+    expect(sent).toHaveLength(WEBHOOK_MAX_ATTEMPTS - 1);
+    await hooks.rotateSecret(org, people.cy!, e.id);
+    later(WEBHOOK_BACKOFF_MS[WEBHOOK_MAX_ATTEMPTS - 2]! + 1000);
+    await hooks.tick();
+    expect((await db.query('SELECT status, attempts, last_error FROM webhook_deliveries')).rows).toEqual([{ status: 'failed', attempts: WEBHOOK_MAX_ATTEMPTS, last_error: 'http_401' }]);
+    answer = async () => ({ status: 200 });
+    later(48 * 3600_000);
+    await hooks.tick();
+    expect(sent).toHaveLength(WEBHOOK_MAX_ATTEMPTS);
+    expect((await readChain(db, org)).some((a) => a.eventType === 'webhook.delivery_failed')).toBe(true);
+  });
+
+  it('changes one address only: another address, and another organisation’s, keep their secrets', async () => {
+    const a = await endpoint();
+    const b = await endpoint();
+    const c = await endpoint(undefined, other, people.bo!);
+    await hooks.rotateSecret(org, people.cy!, a.id);
+    await hooks.test(org, people.cy!, b.id);
+    await hooks.tick();
+    await hooks.test(other, people.bo!, c.id);
+    await hooks.tick();
+    expect(verifyWebhookSignature(b.secret, sig(0), sent[0]!.body, { now })).toBe(true);
+    expect(verifyWebhookSignature(c.secret, sig(1), sent[1]!.body, { now })).toBe(true);
+    const versions = Object.fromEntries((await db.query<{ id: string; secret_version: number }>('SELECT id, secret_version FROM webhook_endpoints')).rows.map((r) => [r.id, r.secret_version]));
+    expect(versions).toEqual({ [a.id]: 2, [b.id]: 1, [c.id]: 1 });
+    // The other organisation's owner cannot replace this organisation's secret through the service either.
+    await expect(hooks.rotateSecret(other, people.bo!, a.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(hooks.rotateSecret(org, people.bo!, a.id)).rejects.toMatchObject({ code: 'NOT_A_MEMBER' });
+  });
+
+  it('refuses other roles, other organisations, stale sign-ins, other origins, API keys, and an address that is deleted or not there', async () => {
+    const cy = await login('cy@acme.test');
+    const e = (await add(cy)).json() as { id: string; secret: string };
+    expect(code(await rotate(await login('ana@acme.test'), e.id))).toBe('FORBIDDEN');
+    expect(code(await rotate(await login('pam@acme.test'), e.id))).toBe('FORBIDDEN');
+    const bo = await login('bo@beta.test');
+    expect(code(await rotate(bo, e.id))).toBe('NOT_A_MEMBER');
+    expect(code(await rotate(bo, e.id, other))).toBe('NOT_FOUND'); // their own organisation has no such address
+    expect(code(await rotate(cy, e.id, org, 'https://evil.test'))).toBe('BAD_ORIGIN');
+    expect(code(await rotate(cy, 'not-an-id'))).toBe('BAD_REQUEST');
+    expect(code(await rotate(cy, '00000000-0000-4000-8000-000000000000'))).toBe('NOT_FOUND');
+    const key = (await app.inject({ method: 'POST', url: `/v1/orgs/${org}/api-keys`, headers: { cookie: cy, origin: CONSOLE }, payload: { name: 'k', scopes: ['propose', 'read'] } })).json().key as string;
+    expect(code(await app.inject({ method: 'POST', url: `/v1/orgs/${org}/webhooks/${e.id}/rotate-secret`, headers: { authorization: `Bearer ${key}` } }))).toBe('API_KEY_SCOPE');
+    // An admin with a fresh sign-in can; a sign-in older than 15 minutes cannot.
+    expect((await rotate(await login('dee@acme.test'), e.id)).statusCode).toBe(200);
+    later(16 * 60_000);
+    expect(code(await rotate(cy, e.id))).toBe('STEP_UP_REQUIRED');
+    // Nothing above but the admin's call changed the secret.
+    expect((await db.query<{ secret_version: number }>('SELECT secret_version FROM webhook_endpoints')).rows).toEqual([{ secret_version: 2 }]);
+    const fresh = await login('cy@acme.test');
+    await app.inject({ method: 'POST', url: `/v1/orgs/${org}/webhooks/${e.id}/delete`, headers: { cookie: fresh, origin: CONSOLE } });
+    expect(code(await rotate(fresh, e.id))).toBe('NOT_FOUND');
+    expect((await readChain(db, org)).filter((a) => a.eventType === 'webhook.secret_rotated')).toHaveLength(1);
+  });
+
+  it('an address made before secrets could be replaced keeps the secret it was given', async () => {
+    const e = await endpoint();
+    // Written out here on its own: what the first version of this server derived.
+    const before = `whsec_${createHmac('sha256', SIGNING_KEY).update(`webhook-endpoint:${e.id}`).digest('base64url')}`;
+    expect(e.secret).toBe(before);
+    expect((await db.query('SELECT secret_version, secret_rotated_at FROM webhook_endpoints')).rows).toEqual([{ secret_version: 1, secret_rotated_at: null }]);
+  });
+});
+
 describe('what is sent', () => {
   it('sends each step of a payment once, signed, in order, and every event names its audit record', async () => {
     const e = await endpoint();
@@ -373,7 +526,7 @@ describe('signatures', () => {
     for (const bad of ['', 'v1=abc', 't=abc,v1=00', `t=${t}`, `t=${t},v1=${'z'.repeat(64)}`]) expect(verifyWebhookSignature('whsec_a', bad, '{"a":1}', { now }), bad).toBe(false);
   });
 
-  it('needs a signing key of at least 32 characters; the secret of an address depends on that key and on nothing stored', async () => {
+  it('needs a signing key of at least 32 characters; the secret of an address depends on that key and on no stored secret', async () => {
     expect(() => new WebhookService(db, svc, { signingKey: 'short', transport })).toThrow(/32/);
     const e = await endpoint();
     const sameKey = new WebhookService(db, svc, { signingKey: SIGNING_KEY, transport, now: () => now });

@@ -303,7 +303,7 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
       status: [200],
       description: 'A list of addresses, newest first.',
       list: true,
-      fields: { id: 'Id of the address.', url: 'The address; for a deleted one, only its origin.', events: 'The event types it receives, or `null` for every type.', createdBy: 'The person who added it.', createdAt: 'When it was added.', deletedAt: 'When it was deleted, or `null`.' },
+      fields: { id: 'Id of the address.', url: 'The address; for a deleted one, only its origin.', events: 'The event types it receives, or `null` for every type.', createdBy: 'The person who added it.', createdAt: 'When it was added.', deletedAt: 'When it was deleted, or `null`.', secretRotatedAt: 'When its signing secret was last replaced, or `null` if it still has its first one.' },
     },
     errors: ['UNAUTHENTICATED', 'API_KEY_SCOPE', 'BAD_REQUEST', ...ROLE],
   },
@@ -329,6 +329,16 @@ export const ROUTE_DOCS: Record<string, RouteDoc> = {
     roles: 'Owners and admins.',
     success: { status: [200], description: 'The address is deleted.', fields: { id: 'Id of the address.', deletedAt: 'When it was deleted.' } },
     errors: ['UNAUTHENTICATED', 'API_KEY_SCOPE', 'BAD_ORIGIN', 'BAD_REQUEST', ...ROLE, 'NOT_FOUND'],
+  },
+  'POST /v1/orgs/:orgId/webhooks/:id/rotate-secret': {
+    group: 'webhooks',
+    summary: 'Replace a webhook address’s signing secret.',
+    description:
+      'For a secret that may have leaked. The answer holds the new secret once; the server does not store it. The change is immediate: every attempt that starts after it is signed with the new secret, deliveries still waiting or being retried included; a request already on its way can still arrive signed with the old one. Until your server has the new secret it will refuse what arrives; answer those requests with an error status and they are tried again within the usual 8 attempts, which replacing the secret does not extend. Each call makes another new secret.',
+    auth: 'fresh-session',
+    roles: 'Owners and admins.',
+    success: { status: [200], description: 'The address has a new signing secret.', fields: { id: 'Id of the address.', secret: 'The new signing secret, `whsec_…`. Shown this once.', secretRotatedAt: 'When it was replaced.' } },
+    errors: ['UNAUTHENTICATED', 'API_KEY_SCOPE', 'BAD_ORIGIN', 'BAD_REQUEST', 'STEP_UP_REQUIRED', ...ROLE, 'NOT_FOUND'],
   },
   'POST /v1/orgs/:orgId/webhooks/:id/test': {
     group: 'webhooks',
