@@ -1,0 +1,16 @@
+{
+  "name": "@stellaros/console",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Team console (workflow-first: Inbox, Payments, Vaults, Team, Audit, Developers). Served by the API on the same origin so the session cookie stays HttpOnly + SameSite=Strict.",
+  "scripts": {
+    "build": "tsx build.ts"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "preact": "11.2.0",
+    "tsx": "4.23.15"
+  }
+}

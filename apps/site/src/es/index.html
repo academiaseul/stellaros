@@ -1,0 +1,555 @@
+<!doctype html>
+<!-- Spanish translation of src/index.html (English fingerprint 5e50d2d5c570110b). Same structure as the English page, other words: the build compares the two (translations.ts) and fails when the English page changes until this page says the same again and records the new fingerprint. Neutral Latin American Spanish, "tú". The demo and the Explainer stay in English. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{{CSP}}
+<title>{{BRAND}} · Aprobaciones en equipo para pagos en Stellar</title>
+<meta name="description" content="Aprobaciones en equipo para pagos en stablecoins y XLM en Stellar: mira exactamente qué hace un pago y apruébalo en tus propios dispositivos. No guardamos ninguna clave de tus fondos. Vista previa en testnet.">
+<link rel="canonical" href="{{SITE_URL}}es/">
+{{ALTERNATES}}
+<meta name="theme-color" content="#070a12">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{SITE_URL}}es/">
+<meta property="og:site_name" content="{{BRAND}}">
+<meta property="og:locale" content="es_LA">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="{{BRAND}} · Aprobaciones en equipo para pagos en Stellar">
+<meta property="og:description" content="Alguien propone un pago, todos ven exactamente qué hará y los aprobadores firman en sus propios dispositivos. La red Stellar hace cumplir tus reglas de aprobación. Vista previa en testnet.">
+<meta property="og:image" content="{{SITE_URL}}og-es.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{BRAND}}: Decidir juntos. Firmar por separado. Pagos en Stellar controlados por el equipo. Vista previa en testnet.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="{{BRAND}}: Decidir juntos. Firmar por separado. Pagos en Stellar controlados por el equipo. Vista previa en testnet.">
+<link rel="icon" href="{{ROOT}}favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="{{ROOT}}favicon.png" type="image/png">
+<link rel="preload" href="{{ROOT}}fonts/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ROOT}}fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+{{STYLES}}
+{{SCRIPT}}
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<!-- Pilot links: the contact address plus a subject and a four-line body taken from the discovery
+     calls (strategy §3.6), so replies arrive with the basics. Commercial terms stay off the page (decision D1). -->
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="{{BRAND_LABEL}}, inicio">{{MARK}}{{BRAND_LOCKUP}}</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu nav-cta" aria-label="Abrir menú">{{icon:menu:i-open}}{{icon:x:i-close}}</button>
+    <nav class="nav-links" id="nav-menu" aria-label="Principal">
+      <a href="#product">Producto</a>
+      <a href="../explain/" hreflang="en">Explainer</a>
+      <a href="#architecture">Arquitectura</a>
+      <a href="#developers">Desarrolladores</a>
+      <a href="security.html">Seguridad</a>
+      <a href="#faq">Preguntas</a>
+      <a class="lang-link" href="../" hreflang="en" lang="en">{{icon:languages}}English</a>
+    </nav>
+    <div class="nav-actions" id="nav-cta">
+      <a class="btn btn-sm" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}" aria-label="Hablemos de un piloto en testnet">Hablemos<span class="nav-long">&nbsp;de un piloto en testnet</span></a>
+      <a class="btn btn-sm btn-signal" href="{{DEMO_URL}}" hreflang="en">Abrir demo {{icon:arrow-up-right}}</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- ======================= HERO ======================= -->
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <!-- the dust: a seeded particle sky drawn by site.ts, which a mouse stirs (not with reduced motion, on touch screens or while paused); without the script, the starfield -->
+    <canvas class="dust" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <div class="hero-copy">
+        <span class="status-chip"><i aria-hidden="true"></i>Vista previa en testnet · aún sin revisión de seguridad</span>
+        <h1 id="hero-title">Decidir juntos. <span><em>Firmar por separado.</em></span></h1>
+        <p class="lede">Pagos en Stellar controlados por el equipo. Revisa cada transacción, reúne aprobaciones independientes y conserva el control de tus claves.</p>
+        <div class="cta-row">
+          <a class="btn btn-signal" href="{{DEMO_URL}}" hreflang="en">Explorar la demo {{icon:arrow-up-right}}</a>
+          <a class="btn" href="https://github.com/academiaseul/stellaros" rel="noopener" hreflang="en">Ver GitHub {{icon:arrow-up-right}}</a>
+          <a class="link-quiet" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet {{icon:arrow-right}}</a>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <figure class="plane" role="img" aria-label="Diagrama: el plano de control, al centro, conecta billeteras y firmantes, aplicaciones, bóvedas de tesorería, verificación, flujos de pago y la red Stellar. Las firmas llegan desde los dispositivos de los firmantes; las transacciones con todas sus firmas salen hacia la red.">
+          <svg class="wires" viewBox="0 0 560 500" aria-hidden="true" focusable="false">
+            <g>
+              <path class="wire" d="M120 60 L 150 60 C 205 60, 210 92, 210 122 L 210 160" />
+              <path class="wire-flow" d="M120 60 L 150 60 C 205 60, 210 92, 210 122 L 210 160" />
+              <path class="wire" d="M440 60 L 410 60 C 355 60, 350 92, 350 122 L 350 160" />
+              <path class="wire-flow slow" d="M440 60 L 410 60 C 355 60, 350 92, 350 122 L 350 160" />
+              <path class="wire" d="M120 220 L 190 220" />
+              <path class="wire-flow rev slow" d="M120 220 L 190 220" />
+              <path class="wire" d="M440 220 L 370 220" />
+              <path class="wire-flow rev" d="M440 220 L 370 220" />
+              <path class="wire" d="M120 410 L 150 410 C 178 410, 178 360, 178 318 L 178 290" />
+              <path class="wire-flow rev slow" d="M120 410 L 150 410 C 178 410, 178 360, 178 318 L 178 290" />
+              <path class="wire" d="M440 410 L 410 410 C 382 410, 382 360, 382 318 L 382 290" />
+              <path class="wire-flow rev" d="M440 410 L 410 410 C 382 410, 382 360, 382 318 L 382 290" />
+              <path class="wire" d="M280 300 L 280 370" />
+            </g>
+          </svg>
+          <div class="node n1">{{icon:key-round}}<div>Billeteras y firmantes<small>claves en sus dispositivos</small></div></div>
+          <div class="node n2">{{icon:blocks}}<div>Aplicaciones<small>consola · API</small></div></div>
+          <div class="node n3">{{icon:landmark}}<div>Bóvedas de tesorería<small>cuentas multifirma</small></div></div>
+          <div class="node n4">{{icon:shield-check}}<div>Verificación<small>explicar · auditar</small></div></div>
+          <div class="node n5">{{icon:send}}<div>Flujos de pago<small>proponer → liquidar</small></div></div>
+          <div class="node n6">{{icon:network}}<div>Red Stellar<small>aplica los umbrales</small></div></div>
+
+          <div class="core">
+            <div class="core-head"><strong>Plano de control</strong>{{MARK}}</div>
+            <ol class="steps">
+              <li><span>Proponer</span><span>intención</span></li>
+              <li><span>Revisar</span><span>byte a byte</span></li>
+              <li><span>Aprobar</span><span>por separado</span></li>
+              <li><span>Enviar</span><span>reverificado</span></li>
+              <li><span>Verificar</span><span>encadenado</span></li>
+            </ol>
+          </div>
+
+          <div class="panel-float pf-proposal">
+            <header><strong>Factura 1042</strong><span class="tag-demo">Demo</span></header>
+            <dl class="kv">
+              <dt>Monto</dt><dd>250 XLM</dd>
+              <dt>Aprobaciones</dt><dd>1 de 2</dd>
+            </dl>
+            <div class="quorum" aria-hidden="true"><span class="on"></span><span></span></div>
+          </div>
+        </figure>
+        <!-- outside the figure: its role="img" hides everything inside it from assistive technology.
+             site.ts shows it; without the script nothing could pause, so it stays hidden -->
+        <button class="motion-toggle" type="button" hidden>{{icon:pause:i-pause}}{{icon:play:i-play}}<span>Pausar animación</span></button>
+      </div>
+
+      <div class="hero-proof">
+        <ul>
+          <li>{{icon:key-round}}No guardamos ninguna clave de tus fondos</li>
+          <li>{{icon:shield-check}}La red hace cumplir tus reglas de aprobación</li>
+          <li>{{icon:scroll-text}}Quién aprobó qué, en un registro que permite detectar alteraciones</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PROBLEM ======================= -->
+  <!-- Only pains the testnet preview already answers; each card says what is built and what is not. -->
+  <section class="block" id="problem" aria-labelledby="problem-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>01</b> · El problema</span>
+        <h2 id="problem-title">Si tu equipo paga desde una cuenta compartida de Stellar</h2>
+        <p>La multifirma de Stellar hace que la red rechace un pago sin suficientes firmas. El protocolo deja el resto a tu equipo: leer lo que firman, reunir las firmas a tiempo, decidir quién puede actuar y llevar un registro. {{BRAND}} guarda ese plan para mover el dinero. Nunca tiene el poder de moverlo.</p>
+      </div>
+      <div class="caps">
+        <article class="cap">
+          <div class="cap-icon">{{icon:file-search}}</div>
+          <h3>Los aprobadores firman lo que no pueden leer</h3>
+          <p>Una transacción de Stellar llega a los aprobadores como una cadena codificada que no dice, en palabras, qué paga, a quién ni qué más cambia.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Implementado · vista previa en testnet</h4><ul><li>Una explicación en lenguaje claro, decodificada a partir de los bytes exactos de la transacción</li><li>El dispositivo del aprobador la decodifica otra vez y se detiene ante cualquier diferencia</li></ul></div>
+            <div class="next"><h4>Planeado</h4><ul><li>Firma con hardware Ledger</li></ul></div>
+          </div>
+        </article>
+        <article class="cap">
+          <div class="cap-icon">{{icon:timer-reset}}</div>
+          <h3>Las firmas quedan obsoletas a mitad de ronda</h3>
+          <p>Cada transacción está atada al número de secuencia de la cuenta. Si otro pago lo cambia mientras los aprobadores siguen firmando, las firmas reunidas hasta ese momento ya no sirven.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Implementado · vista previa en testnet</h4><ul><li>Cada bóveda reúne firmas para un solo pago a la vez</li><li>Secuencia y firmas verificadas otra vez contra el estado actual de la cadena antes de enviar; una ronda obsoleta se detiene, no se envía</li></ul></div>
+            <div class="next"><h4>Planeado</h4><ul><li>Varios pagos en curso por bóveda, cuando pasen las pruebas con billeteras</li></ul></div>
+          </div>
+        </article>
+        <article class="cap">
+          <div class="cap-icon">{{icon:users}}</div>
+          <h3>Una sola persona tiene la clave que importa</h3>
+          <p>En una cuenta compartida, un dispositivo perdido puede dejar al equipo sin acceso, y una persona que actúe sola puede mover dinero que el equipo nunca aprobó.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Implementado · vista previa en testnet</h4><ul><li>Configuraciones de firmantes verificadas contra 11 reglas de seguridad (C0–C9, C11) antes de que una bóveda pueda pagar</li><li>Nadie puede pagar por sí solo; si se pierde una clave, sea cual sea, todavía se pueden cambiar los firmantes</li><li>Umbrales que hace cumplir la red Stellar</li></ul></div>
+            <div class="next"><h4>Planeado</h4><ul><li>Límites de monto y listas de destinatarios permitidos</li></ul></div>
+          </div>
+        </article>
+        <article class="cap">
+          <div class="cap-icon">{{icon:scroll-text}}</div>
+          <h3>Las aprobaciones viven en hilos de chat</h3>
+          <p>Cuando alguien pregunta quién aprobó un pago y qué hizo ese pago, las transacciones firmadas pegadas en un chat no lo responden.</p>
+          <div class="cap-lists">
+            <div class="now"><h4>Implementado · vista previa en testnet</h4><ul><li>Cada propuesta, firma y envío, en un registro de auditoría encadenado por hash</li><li>La cadena se verifica de nuevo cada vez que se consulta el registro</li></ul></div>
+            <div class="next"><h4>Planeado</h4><ul><li>Exportación de la auditoría y adjuntos de respaldo en la consola</li></ul></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PRODUCT ======================= -->
+  <section class="block" id="product" aria-labelledby="product-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>02</b> · Producto</span>
+        <h2 id="product-title">{{PRODUCT_HEADING}}</h2>
+        <p>Un equipo propone un pago, lee exactamente qué hará, lo aprueba en dispositivos separados y guarda un registro que permite detectar alteraciones. Son pantallas reales de la demo pública, que está en inglés.</p>
+      </div>
+      <ol class="journey" aria-label="Un pago, paso a paso">
+        <li><b>Proponer</b><span>Quien prepara redacta el pago. Todavía no se firma nada.</span></li>
+        <li><b>Revisar</b><span>Todos leen qué hará, decodificado de los bytes exactos.</span></li>
+        <li><b>Aprobar</b><span>Cada aprobador firma en su propio dispositivo.</span></li>
+        <li><b>Enviar</b><span>Las firmas se vuelven a comprobar y la red exige el umbral.</span></li>
+        <li><b>Verificar</b><span>Cada paso queda en un registro encadenado por hash que puedes comprobar tú.</span></li>
+      </ol>
+      <div class="show">
+        <div class="show-side">
+        <div class="show-tabs" role="tablist" aria-label="Pantallas del producto">
+          <button class="show-tab" role="tab" id="tab-review" aria-controls="shot-review" aria-selected="true" tabindex="0"><strong>Revisar</strong><span>Lenguaje claro a partir de los bytes exactos, con su huella.</span></button>
+          <button class="show-tab" role="tab" id="tab-approve" aria-controls="shot-approve" aria-selected="false" tabindex="-1"><strong>Aprobar</strong><span>Se firma en el propio dispositivo del aprobador, después de que ese dispositivo vuelve a verificarlo.</span></button>
+          <button class="show-tab" role="tab" id="tab-rules" aria-controls="shot-rules" aria-selected="false" tabindex="-1"><strong>Reglas de la bóveda</strong><span>Roles convertidos en pesos y verificados primero contra las reglas de seguridad.</span></button>
+          <button class="show-tab" role="tab" id="tab-audit" aria-controls="shot-audit" aria-selected="false" tabindex="-1"><strong>Auditoría</strong><span>Cada evento encadenado por hash y verificado en pantalla.</span></button>
+          <button class="show-tab" role="tab" id="tab-inbox" aria-controls="shot-inbox" aria-selected="false" tabindex="-1"><strong>Bandeja</strong><span>Cada pago y lo que está esperando, en una sola cola.</span></button>
+        </div>
+          <p class="show-note">No aparecen porque aún no existen: resumen de saldos, distribución de activos e historial completo de transacciones. Están en la hoja de ruta.</p>
+        </div>
+        <div class="window">
+          <div class="window-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="window-url">{{SITE_HOST}}/demo/</span><span class="tag-demo">Datos de demo</span></div>
+          <div class="window-body">
+            <div class="shot active" tabindex="0" role="tabpanel" id="shot-review" aria-labelledby="tab-review">
+              <figure><img src="{{ROOT}}img/screen-payment.jpg" width="1432" height="1686" alt="Detalle del pago: lo que hace (pagar 250 XLM desde la bóveda al proveedor), memo, comisión máxima, vencimiento y hash de la explicación." loading="lazy" decoding="async"><figcaption>Revisar · el hash de la explicación une lo que lees con lo que firmas.</figcaption></figure>
+            </div>
+            <div class="shot pair" tabindex="0" role="tabpanel" id="shot-approve" aria-labelledby="tab-approve" hidden>
+              <figure><img src="{{ROOT}}img/screen-signer.jpg" width="692" height="1422" alt="Página de firma en el teléfono de un aprobador: verificada en este dispositivo, la transacción es exactamente lo que describió el servidor." loading="lazy" decoding="async"><figcaption>Teléfono · una clave que el navegador no puede exportar.</figcaption></figure>
+              <figure><img src="{{ROOT}}img/screen-hardware.jpg" width="720" height="1000" alt="Llave de hardware simulada que muestra el pago decodificado antes de aprobarlo." loading="lazy" decoding="async"><figcaption>Llave de hardware · simulada en la demo.</figcaption></figure>
+            </div>
+            <div class="shot" tabindex="0" role="tabpanel" id="shot-rules" aria-labelledby="tab-rules" hidden>
+              <figure><img src="{{ROOT}}img/screen-vault-rules.jpg" width="1428" height="1602" alt="Vista previa de las reglas de la bóveda: estas reglas pasan todas las verificaciones de seguridad; nadie puede pagar por sí solo; si se pierde una sola clave, sea cual sea, todavía se pueden cambiar los firmantes." loading="lazy" decoding="async"><figcaption>Reglas de la bóveda · verificadas antes de que algo llegue a la red.</figcaption></figure>
+            </div>
+            <div class="shot" tabindex="0" role="tabpanel" id="shot-audit" aria-labelledby="tab-audit" hidden>
+              <figure><img src="{{ROOT}}img/screen-audit.jpg" width="1432" height="1686" alt="Registro de auditoría: cadena de hashes verificada, con eventos de firma, umbral alcanzado, envío y confirmación." loading="lazy" decoding="async"><figcaption>Auditoría · cambiar cualquier registro anterior rompería la cadena.</figcaption></figure>
+            </div>
+            <div class="shot" tabindex="0" role="tabpanel" id="shot-inbox" aria-labelledby="tab-inbox" hidden>
+              <figure><img src="{{ROOT}}img/screen-inbox.jpg" width="1432" height="1686" alt="Bandeja de Treasury Console con un pago de 250 XLM de la factura 1042, marcado como confirmado." loading="lazy" decoding="async"><figcaption>Bandeja · tras dos aprobaciones, el pago queda confirmado (red simulada).</figcaption></figure>
+            </div>
+          </div>
+          <div class="window-foot"><span>Datos simulados de testnet · todo corre en el navegador de quien la visita</span><a class="link-arrow" href="{{DEMO_URL}}" hreflang="en">Pruébala tú mismo (en inglés) {{icon:arrow-up-right}}</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= LIMITS ======================= -->
+  <section class="block" id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>03</b> · Límites</span>
+        <h2 id="limits-title">Lo que no podemos hacer.</h2>
+        <p>{{BRAND}} guarda el plan para mover el dinero: quién puede proponer, quién debe aprobar, qué hará una transacción y qué pasó después. Nunca tiene el poder de moverlo.</p>
+        <a class="link-arrow" href="security.html">Modelo de seguridad y límites conocidos {{icon:arrow-right}}</a>
+      </div>
+      <div class="boundary">
+        <div><h3>{{icon:key-round}}No podemos pagar por nuestra cuenta</h3><p>Nuestro servicio no guarda ninguna clave que pueda firmar por tu bóveda. Una bóveda solo puede pagar si las claves que están dentro de nuestro software quedan por debajo de cada umbral, así que todo pago necesita la aprobación de un dispositivo independiente.</p></div>
+        <div><h3>{{icon:eye}}Lo que lees es lo que firmas</h3><p>El dispositivo del aprobador vuelve a calcular la explicación a partir de los bytes de la transacción y se niega a firmar ante cualquier diferencia.</p></div>
+        <div><h3>{{icon:plug}}No quedas atado a nosotros</h3><p>Las bóvedas son cuentas multifirma estándar de Stellar, sin ningún firmante nuestro. El verificador de reglas exige que las claves que tienes fuera de nuestro software alcancen juntas cada umbral, aunque se pierdan todas las claves de nuestra página de firma (regla C11).</p></div>
+        <div><h3>{{icon:log-in}}Iniciar sesión no es firmar</h3><p>Los enlaces de inicio de sesión, las sesiones y los tickets de firma no pueden firmar una transacción. Solo pueden hacerlo las claves en los dispositivos de tus firmantes.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= WHO WE'RE BUILDING FOR ======================= -->
+  <!-- Segments from the strategy (§3.1), stated as who we build for: none of them is a customer. -->
+  <section class="block" id="who-for" aria-labelledby="who-for-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>04</b> · Para quién</span>
+        <h2 id="who-for-title">Para quién lo construimos.</h2>
+        <p>Equipos que mueven stablecoins en Stellar cada semana y necesitan que más de una persona esté de acuerdo antes de que salga el dinero. Durante la vista previa en testnet, nadie usa {{BRAND}} con dinero real.</p>
+      </div>
+      <div class="uses">
+        <article class="use"><span class="num">01</span><h3>Fintechs de pagos y remesas</h3><p>Pagos en stablecoins que prepara una persona y aprueban otras, sin que nadie pueda pagar por sí solo.</p><p class="tech">Aprobaciones por rol · umbrales que hace cumplir la red</p></article>
+        <article class="use"><span class="num">02</span><h3>Mesas de liquidación de anchors</h3><p>Mover USDC entre cuentas operativas con una aprobación clara, y una revisión en lenguaje claro de cada transferencia antes de que alguien firme.</p><p class="tech">Explicaciones desde los bytes · lecturas de bóveda contrastadas</p></article>
+        <article class="use"><span class="num">03</span><h3>Equipos de operaciones de activos reales (RWA)</h3><p>Pagos desde cuentas operativas con un registro de quién aprobó qué, cada entrada encadenada por hash a la anterior.</p><p class="tech">Registro de auditoría encadenado por hash · libro mayor público</p></article>
+        <article class="use"><span class="num">04</span><h3>Equipos financiados por el Stellar Community Fund</h3><p>Una bóveda compartida, para que el dinero de la subvención no dependa de la clave de una sola persona, con una clave de respaldo en frío para que un dispositivo perdido no deje al equipo sin acceso.</p><p class="tech">Bóvedas multifirma · configuraciones de firmantes verificadas</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PILOT ======================= -->
+  <!-- The hosted pilot service is not deployed yet: this section invites a call and promises nothing else. -->
+  <section class="block" id="pilot" aria-labelledby="pilot-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>05</b> · Piloto</span>
+        <h2 id="pilot-title">Qué significa &ldquo;vista previa en testnet&rdquo; para ti.</h2>
+        <p>{{BRAND}} funciona de punta a punta en la red de pruebas de Stellar. No está listo para dinero real, y un piloto empieza con una conversación.</p>
+      </div>
+      <div class="pilot">
+        <div class="pilot-col now">
+          <h3>{{icon:circle-check}}Hoy</h3>
+          <ul>
+            <li>Todo el flujo de pago corre en la red de pruebas de Stellar con fondos de prueba: una bóveda multifirma, una propuesta, su revisión, aprobaciones de firmantes distintos, el envío y el registro de auditoría.</li>
+            <li>Puedes recorrerlo ahora en la demo, simulado en tu navegador.</li>
+          </ul>
+        </div>
+        <div class="pilot-col next">
+          <h3>{{icon:circle-dashed}}Todavía no</h3>
+          <ul>
+            <li>Sin dinero real: el servicio rechaza la red principal de Stellar hasta que se haga una revisión de seguridad independiente.</li>
+            <li>El servicio alojado para pilotos aún no está en marcha.</li>
+            <li>La firma con Ledger, los lotes de pagos por CSV y la conciliación están en la hoja de ruta.</li>
+          </ul>
+        </div>
+        <div class="pilot-col start">
+          <h3>{{icon:messages-square}}Cómo empieza un piloto</h3>
+          <ol>
+            <li>Una llamada sobre cómo paga hoy tu equipo: quién prepara, quién aprueba, qué activos y con qué frecuencia.</li>
+            <li>Tu estructura real de firmantes, revisada contra las reglas: ¿una clave perdida podría bloquearla, o una persona podría pagar sola?</li>
+            <li>Cuando el servicio alojado esté en marcha, una bóveda en testnet con esa estructura, y rondas de pago que tu equipo hace en sus propios dispositivos.</li>
+            <li>Mainnet solo después de la revisión independiente, y solo si tú lo decides.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="cta-row pilot-cta">
+        <a class="btn btn-signal" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet {{icon:arrow-right}}</a>
+        <a class="btn" href="{{DEMO_URL}}" hreflang="en">Explorar la demo {{icon:arrow-up-right}}</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= ARCHITECTURE ======================= -->
+  <section class="block" id="architecture" aria-labelledby="arch-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>06</b> · Arquitectura</span>
+        <h2 id="arch-title">Infraestructura que <em>conecta las piezas.</em></h2>
+        <p>El plano de control está entre tus aplicaciones y la red Stellar. Orquesta y verifica; no guarda claves, no opera la red ni decide cuándo una transacción es definitiva.</p>
+      </div>
+      <div class="arch">
+        <div class="stack">
+          <div class="layers" role="tablist" aria-label="Capas de la arquitectura" aria-orientation="vertical">
+          <button class="layer" type="button" role="tab" id="layer-apps" aria-controls="arch-apps" aria-selected="false" tabindex="-1" data-layer="apps"><span class="eyebrow"><span>Capa 1</span><span>tú</span></span><strong>Aplicaciones y usuarios</strong><span class="sub">Consola, página de firma, tus sistemas</span></button>
+          <button class="layer core-layer" type="button" role="tab" id="layer-plane" aria-controls="arch-plane" aria-selected="true" tabindex="0" data-layer="plane"><span class="eyebrow"><span>Capa 2</span><span>{{BRAND}}</span></span><strong>Plano de control</strong><span class="sub">Un mismo proceso para cada pago</span></button>
+          <button class="layer" type="button" role="tab" id="layer-services" aria-controls="arch-services" aria-selected="false" tabindex="-1" data-layer="services"><span class="eyebrow"><span>Capa 3</span><span>{{BRAND}}</span></span><strong>Políticas, verificación e integraciones</strong><span class="sub">Verificador de políticas, Explainer, cadena de auditoría, acceso a la cadena</span></button>
+          <button class="layer" type="button" role="tab" id="layer-network" aria-controls="arch-network" aria-selected="false" tabindex="-1" data-layer="network"><span class="eyebrow"><span>Capa 4</span><span>fuera de {{BRAND}}</span></span><strong>Red Stellar, billeteras y activos</strong><span class="sub">Cuentas de bóveda, validadores, dispositivos de firma</span></button>
+          </div>
+          <div class="keys-rail">
+            {{icon:key-round}}
+            <div><strong>Autoridad de firma</strong><p>Las claves privadas viven solo en los dispositivos de tus firmantes. Por el plano de control solo pasan firmas.</p></div>
+            {{icon:lock}}
+          </div>
+        </div>
+
+        <div class="arch-detail">
+          <div class="arch-panel" role="tabpanel" id="arch-apps" aria-labelledby="layer-apps" tabindex="0" data-panel="apps" hidden>
+            <span class="eyebrow">Capa 1</span>
+            <h3>Aplicaciones y usuarios</h3>
+            <p>Personas y sistemas solicitan pagos y los aprueban. Todas las aplicaciones cliente usan la misma API versionada, así que no hay una puerta trasera privada.</p>
+            <ul>
+              <li><span class="st now">Hoy</span><span>La consola para quienes preparan, aprueban y auditan, y para los propietarios</span></li>
+              <li><span class="st now">Hoy</span><span>Una página de firma separada que vuelve a decodificar cada transacción en el dispositivo</span></li>
+              <li><span class="st now">Hoy</span><span>Claves de API para tus propios sistemas, como un ERP o una herramienta de pagos: una clave propone y lee pagos y nunca puede firmar. El servidor lo ejecutas tú; todavía no hay un servicio alojado</span></li>
+            </ul>
+          </div>
+          <div class="arch-panel" role="tabpanel" id="arch-plane" aria-labelledby="layer-plane" tabindex="0" data-panel="plane">
+            <span class="eyebrow">Capa 2 · {{BRAND}}</span>
+            <h3>Plano de control</h3>
+            <p>Cada pago se convierte en una propuesta tipada y pasa por los mismos pasos. Si algún paso no puede completarse de forma segura, el pago se detiene con un motivo.</p>
+            <ul>
+              <li><span class="st now">Hoy</span><span>Proponer → validar → construir → explicar → firmar → ensamblar → verificar de nuevo en la cadena → enviar → auditar</span></li>
+              <li><span class="st now">Hoy</span><span>Cada cambio de estado y su registro de auditoría se confirman en una sola transacción de la base de datos</span></li>
+              <li><span class="st never">Nunca</span><span>Guarda una clave que pueda mover fondos, sola o junto con otras claves que tenga</span></li>
+            </ul>
+          </div>
+          <div class="arch-panel" role="tabpanel" id="arch-services" aria-labelledby="layer-services" tabindex="0" data-panel="services" hidden>
+            <span class="eyebrow">Capa 3 · {{BRAND}}</span>
+            <h3>Políticas, verificación e integraciones</h3>
+            <p>Los servicios que hacen verificable cada paso: reglas revisadas antes de usarse, explicaciones desde los bytes y lecturas de bóveda contrastadas.</p>
+            <ul>
+              <li><span class="st now">Hoy</span><span>Compilador y verificador de políticas para configuraciones de firmantes (reglas C0–C11, con pruebas de propiedades contra un oráculo de fuerza bruta)</span></li>
+              <li><span class="st now">Hoy</span><span>Transaction Explainer y un registro de auditoría encadenado por hash, con un verificador</span></li>
+              <li><span class="st now">Hoy</span><span>El estado de la bóveda (firmantes, umbrales, secuencia) se lee de cada proveedor RPC configurado y se compara; cualquier discrepancia detiene el pago</span></li>
+              <li><span class="st next">Planeado</span><span>Un segundo proveedor RPC, independiente, para el piloto</span></li>
+              <li><span class="st now">Hoy</span><span>Webhooks firmados que avisan a tu servidor cuando un pago avanza</span></li>
+              <li><span class="st next">Planeado</span><span>Revisión de cumplimiento (screening), indexación del historial y notificaciones por correo</span></li>
+            </ul>
+          </div>
+          <div class="arch-panel" role="tabpanel" id="arch-network" aria-labelledby="layer-network" tabindex="0" data-panel="network" hidden>
+            <span class="eyebrow">Capa 4 · fuera de {{BRAND}}</span>
+            <h3>Red Stellar, billeteras y activos</h3>
+            <p>Tus bóvedas son cuentas multifirma comunes de Stellar. La red verifica las firmas contra sus umbrales; los dispositivos de firma guardan las claves.</p>
+            <ul>
+              <li><span class="st now">Hoy</span><span>Umbrales de bóveda y pesos de firmantes que hacen cumplir los validadores de Stellar</span></li>
+              <li><span class="st now">Hoy</span><span>Firma con una clave de navegador no exportable en el dispositivo del aprobador; firma con Freighter y por copiar y pegar en la página de firma (pendientes las pruebas con billeteras)</span></li>
+              <li><span class="st next">Planeado</span><span>Firma con hardware Ledger</span></li>
+              <li><span class="st never">Nunca</span><span>Controla la red o garantiza que una transacción sea definitiva: la liquidación la hace la red</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= STELLAR ======================= -->
+  <section class="block" id="stellar" aria-labelledby="stellar-title">
+    <div class="wrap stellar">
+      <div class="head flush">
+        <span class="eyebrow"><b>07</b> · Ecosistema</span>
+        <h2 id="stellar-title">Hecho para Stellar.</h2>
+        <p>Stellar se diseñó para mover activos: la emisión, los pagos y el control multifirma son parte del protocolo. {{BRAND}} se construye sobre esas primitivas en lugar de reinventarlas.</p>
+        <p class="placeholder-note">{{BRAND}} es software independiente, sin afiliación, patrocinio ni respaldo de la Stellar Development Foundation.</p>
+        <a class="link-arrow" href="{{STELLAR_DOCS}}" hreflang="en">Documentación de Stellar para desarrolladores (en inglés) {{icon:arrow-up-right}}</a>
+      </div>
+      <div class="stellar-list">
+        <div class="stellar-item"><h3>{{icon:coins}}Activos y stablecoins</h3><p>Cualquiera puede emitir un activo en Stellar, y stablecoins como USDC y EURC de Circle se emiten directamente en ella. Una cuenta acepta tener un activo con una trustline (línea de confianza).</p><p class="us"><b>Hoy en {{BRAND}}</b> Pagos en XLM y en activos emitidos. Los pagos a destinatarios sin trustline (saldos reclamables) y los lotes de pagos por CSV están en la hoja de ruta.</p></div>
+        <div class="stellar-item"><h3>{{icon:fingerprint}}Multifirma a nivel de protocolo</h3><p>Una cuenta puede sumar hasta 20 firmantes con peso, además de su propia clave, con tres umbrales (bajo, medio, alto). La propia red rechaza las transacciones sin firmas suficientes.</p><p class="us"><b>Hoy en {{BRAND}}</b> La capa que hace cumplir las reglas de cada bóveda.</p></div>
+        <div class="stellar-item"><h3>{{icon:eye}}Un libro mayor público y verificable</h3><p>Cada transacción y su resultado son públicos, así que cualquiera puede comprobar por su cuenta lo que pasó.</p><p class="us"><b>Hoy en {{BRAND}}</b> Resultados confirmados desde la cadena. La indexación y la conciliación están en la hoja de ruta.</p></div>
+        <div class="stellar-item"><h3>{{icon:wallet}}Billeteras y aplicaciones</h3><p>Un amplio ecosistema de billeteras firma transacciones estándar de Stellar, así que los equipos conservan los dispositivos en los que confían.</p><p class="us"><b>Hoy en {{BRAND}}</b> Una clave de navegador no exportable en el propio dispositivo del aprobador, además de Freighter y firma por copiar y pegar para otras billeteras (pendientes las pruebas con billeteras reales). Ledger está en la hoja de ruta.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= DEVELOPERS ======================= -->
+  <section class="block" id="developers" aria-labelledby="dev-title">
+    <div class="wrap dev">
+      <div class="dev-copy">
+        <div class="head flush">
+          <span class="eyebrow"><b>08</b> · Desarrolladores</span>
+          <h2 id="dev-title">Construye sobre infraestructura, <em>no sobre complejidad.</em></h2>
+          <p>Una sola llamada crea una propuesta de pago: el plano de control la valida, construye la transacción, la explica y abre una ronda de firmas para tus aprobadores. Esta llamada la hace nuestra consola, y también pueden hacerla tus propios sistemas con una clave de API. Una clave propone y lee pagos; nunca puede firmar, aprobar ni enviar uno. Los webhooks firmados avisan a tu servidor cuando un pago avanza.</p>
+        </div>
+        <ul>
+          <li>{{icon:layers}}<span>Una API versionada: la misma que usan nuestra consola y nuestra página de firma.</span></li>
+          <li>{{icon:check}}<span>Cada propuesta de pago lleva una clave de idempotencia, así que una solicitud reintentada devuelve la propuesta original en lugar de crear un segundo pago.</span></li>
+          <li>{{icon:file-search}}<span>Prueba el decodificador que hay detrás de cada explicación en el <a class="link-arrow" href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer público (en inglés) {{icon:arrow-up-right}}</a>. Su código fuente es público, con licencia Apache-2.0.</span></li>
+        </ul>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contactar al equipo {{icon:arrow-right}}</a>
+          <a class="btn" href="{{HOW_URL}}" hreflang="en">Cómo funciona {{icon:arrow-up-right}}</a>
+        </div>
+        <p class="placeholder-note">API v1, en testnet. Las claves de API, los webhooks firmados, la referencia de la API y un SDK de TypeScript están en el <a href="https://github.com/academiaseul/stellaros/blob/main/docs/API_KEYS.md" hreflang="en">repositorio público</a>. Todavía no hay un servicio alojado: el servidor lo ejecutas tú. El repositorio, &ldquo;Cómo funciona&rdquo; y la demo están en inglés.</p>
+      </div>
+      <div class="code">
+        <div class="code-bar"><span>POST /v1/orgs/:orgId/proposals</span><button class="copy-btn" type="button" data-copy="code-request" aria-label="Copiar la solicitud">Copiar solicitud</button><span class="sr" role="status" id="copy-status"></span></div>
+<pre id="code-sample" tabindex="0" role="region" aria-label="Ejemplo de solicitud y respuesta de la API"><code id="code-request"><span class="c"># Forma de la solicitud en la API v1 (testnet).</span>
+<span class="c"># Esta llamada la hace nuestra consola; tus</span>
+<span class="c"># sistemas la hacen con una clave de API.</span>
+curl -X POST "$API/v1/orgs/$ORG/proposals" \
+  -H <span class="s">"authorization: Bearer $API_KEY"</span> \
+  -H <span class="s">'content-type: application/json'</span> \
+  -H <span class="s">"idempotency-key: $(uuidgen)"</span> \
+  -d <span class="s">'{
+    "walletId": "8f0c2d1e-…",
+    "destination": "GCK2…W5F4",
+    "asset": { "code": "XLM" },
+    "amount": "250",
+    "memo": "Factura 1042"
+  }'</span></code>
+
+<code><span class="c"># 201 Created</span>
+{
+  <span class="k">"proposalId"</span>: <span class="s">"3e91…"</span>,
+  <span class="k">"state"</span>: <span class="o">"SIGNING"</span>,
+  <span class="k">"roundId"</span>: <span class="s">"b7a0…"</span>,
+  <span class="k">"explanationHash"</span>: <span class="s">"f748…3943"</span>,
+  <span class="k">"explanation"</span>: { <span class="c">… lenguaje claro, desde los bytes …</span> }
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= FAQ ======================= -->
+  <!-- Native <details>: no script, keyboard-accessible, no motion. Built facts only; no price. -->
+  <section class="block" id="faq" aria-labelledby="faq-title">
+    <div class="wrap faq">
+      <div class="head flush">
+        <span class="eyebrow"><b>09</b> · Preguntas</span>
+        <h2 id="faq-title">Las preguntas que haría un equipo cuidadoso.</h2>
+        <p>Respuestas claras sobre lo que {{BRAND}} puede y no puede hacer hoy.</p>
+        <a class="link-arrow" href="security.html">Modelo de seguridad y límites conocidos {{icon:arrow-right}}</a>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary><span>¿Pueden mover nuestros fondos?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>No. Nuestro servicio no guarda ninguna clave que pueda firmar por tu bóveda. Una bóveda solo puede pagar si las claves que están dentro de nuestro software quedan por debajo de cada umbral, así que todo pago necesita además la aprobación de un dispositivo independiente, y la red Stellar rechaza cualquier pago sin suficientes firmas.</p></div>
+        </details>
+        <details>
+          <summary><span>¿Qué pasa con nuestra bóveda si ustedes desaparecen?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Sigue siendo una cuenta multifirma estándar de Stellar, sin ninguna clave nuestra, así que sigue funcionando con cualquier herramienta de Stellar que pueda reunir firmas para una cuenta multifirma. Antes de que una bóveda pueda pagar, el verificador de reglas confirma que las claves que tienes fuera de nuestro software todavía pueden alcanzar juntas cada umbral, aunque se pierdan todas las claves creadas en nuestra página de firma (regla C11). También exige una clave de respaldo en frío que tu equipo marca como hardware, y verifica que, si se pierde una clave, sea cual sea, quede peso suficiente para cambiar los firmantes. Las claves creadas en nuestra página de firma no se pueden exportar, así que planifica su reemplazo.</p></div>
+        </details>
+        <details>
+          <summary><span>¿Ya pasó por una revisión de seguridad?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Todavía no. {{BRAND}} es una vista previa en testnet, y el servicio se niega a funcionar en cualquier red que no sea la red de pruebas de Stellar. El paso a mainnet queda a la espera de una revisión de seguridad independiente. Nuestra <a href="security.html">página de Seguridad</a> detalla lo que se cumple hoy y los límites conocidos.</p></div>
+        </details>
+        <details>
+          <summary><span>¿Qué billeteras pueden usar los aprobadores?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Hoy, una clave creada en nuestra página de firma y guardada en el navegador del aprobador, que el navegador no deja exportar a nadie. La página de firma también admite Freighter, y otras billeteras por copiar y pegar; las pruebas con billeteras reales están pendientes. La firma con hardware Ledger está en la hoja de ruta.</p></div>
+        </details>
+        <details>
+          <summary><span>¿En qué se diferencia de una app de firma o de un custodio?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Una app de firma te ayuda a reunir firmas. {{BRAND}} gestiona la aprobación en torno a ellas: quién puede proponer, quién debe aprobar, una explicación en lenguaje claro que el dispositivo de cada aprobador verifica antes de firmar, y un registro de cada aprobación que permite detectar alteraciones. Un custodio guarda las claves por ti; nosotros no guardamos ninguna clave que pueda mover tus fondos.</p></div>
+        </details>
+        <details>
+          <summary><span>¿Qué significa &ldquo;vista previa en testnet&rdquo;?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Todo corre en la red de pruebas de Stellar con fondos de prueba; no se mueve dinero real. <a href="#pilot">Cómo es un piloto</a>.</p></div>
+        </details>
+        <details>
+          <summary><span>¿Quién está detrás?</span>{{icon:plus}}</summary>
+          <div class="faq-a"><p>Jay, un fundador independiente en Chile. <a href="#team">Más sobre quién lo construye</a>.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= WHO'S BUILDING THIS ======================= -->
+  <!-- No surname, city, team size, legal form or funding: none is decided or confirmed (decisions Q5, Q6). -->
+  <section class="block" id="team" aria-labelledby="team-title">
+    <div class="wrap team">
+      <div class="head flush">
+        <span class="eyebrow"><b>10</b> · Nosotros</span>
+        <h2 id="team-title">Quién lo construye.</h2>
+        <p>Jay, un fundador independiente en Chile, construye {{BRAND}} bajo el nombre Quorelia. Es una etapa temprana, y lo decimos.</p>
+      </div>
+      <dl class="team-facts">
+        <div><dt>Etapa</dt><dd>Temprana: solo testnet, aún sin revisión de seguridad</dd></div>
+        <div><dt>Independencia</dt><dd>No forma parte de la Stellar Development Foundation</dd></div>
+        <div><dt>Contacto</dt><dd><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">jay@quorelia.org</a>, directo a Jay</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- ======================= FINAL CTA ======================= -->
+  <section class="final" aria-labelledby="final-title">
+    <div class="wrap">
+      <span class="eyebrow">Vista previa en testnet</span>
+      <h2 id="final-title">Sigue un pago <em>de principio a fin.</em></h2>
+      <p>Propón un pago, lee lo que hace, apruébalo en dos dispositivos y verifica la cadena de auditoría, todo simulado en tu navegador. La demo está en inglés.</p>
+      <div class="cta-row center">
+        <a class="btn btn-signal" href="{{DEMO_URL}}" hreflang="en">Explorar la demo {{icon:arrow-up-right}}</a>
+        <a class="btn" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}">Hablemos de un piloto en testnet</a>
+      </div>
+      {{CONTACT_NOTE}}
+    </div>
+  </section>
+</main>
+
+<footer class="foot" id="contact">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#top" aria-label="{{BRAND_LABEL}}, inicio">{{MARK}}{{BRAND_LOCKUP}}</a>
+        {{MOTTO}}
+        <p>Un plano de control sin custodia para equipos que mueven activos digitales en Stellar. Vista previa en testnet. Desarrollado por Quorelia.</p>
+        {{CONTACT_LINE}}
+      </div>
+      <div><h2>Producto</h2><ul><li><a href="#product">Pantallas del producto</a></li><li><a href="#who-for">Para quién</a></li><li><a href="#pilot">Piloto</a></li><li><a href="#faq">Preguntas</a></li></ul></div>
+      <div><h2>Confianza</h2><ul><li><a href="security.html">Seguridad</a></li><li><a href="#limits">Lo que no podemos hacer</a></li><li><a href="#architecture">Arquitectura</a></li><li><a href="#team">Quién lo construye</a></li></ul></div>
+      <div><h2>Desarrolladores</h2><ul><li><a href="#developers">Vista previa de la API</a></li><li><a href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer</a></li><li><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contactar al equipo</a></li></ul></div>
+      <div><h2>Demo</h2><ul><li><a href="{{DEMO_URL}}" hreflang="en">Explorar la demo</a></li><li><a href="{{HOW_URL}}" hreflang="en">Cómo funciona la demo</a></li><li><a href="{{STELLAR_DOCS}}" hreflang="en">Documentación de Stellar</a></li></ul></div>
+    </div>
+    <div class="foot-base">
+      <span>{{BRAND}}{{BY_LINE}} · vista previa en testnet, sin fondos reales.</span>
+      <span>Hecho para la red Stellar. Es software independiente, sin afiliación, patrocinio ni respaldo de la Stellar Development Foundation.</span>
+      <p class="foot-privacy"><b>Privacidad</b> Sin cookies, sin analítica, nada cargado desde otros sitios. Nuestro proveedor de hosting guarda registros estándar de las solicitudes.</p>
+      <p class="foot-lang">{{icon:languages}}<a href="../" hreflang="en" lang="en">English</a></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

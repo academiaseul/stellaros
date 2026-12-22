@@ -1,0 +1,4251 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "StellarOS API",
+    "version": "v1",
+    "description": "The HTTP API of StellarOS, the open-source control plane behind Treasury Console: propose a payment, have people approve it on their own devices, and read what happened.\n\nTestnet only. The server holds no key that can move funds: nothing here signs a payment, and an API key can never sign, approve or change who signs.\n\nErrors always have the shape `{ \"error\": { \"code\": \"…\", \"message\": \"…\" } }`. Match on `code`; `message` is for people and may change.\n\nIndependent project: not affiliated with, sponsored or endorsed by the Stellar Development Foundation.",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    }
+  },
+  "tags": [
+    {
+      "name": "Payments",
+      "description": "Propose a payment and follow it. These are the routes a program uses with an API key."
+    },
+    {
+      "name": "Vaults",
+      "description": "The multisig accounts payments leave from, and the organisation’s audit log."
+    },
+    {
+      "name": "Signing rounds",
+      "description": "Used by the console and the signing page. People approve here; an API key never can."
+    },
+    {
+      "name": "API keys",
+      "description": "Managed from the console by an owner or admin. A key can never create, list or revoke keys."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Addresses the server tells about payments, with a signature on every request. Managed from the console by an owner or admin. How to verify a request: [WEBHOOKS.md](WEBHOOKS.md)."
+    },
+    {
+      "name": "Creating a vault",
+      "description": "The console plans a vault; the signing page funds, builds and submits its one setup transaction."
+    },
+    {
+      "name": "Team and signing keys",
+      "description": "Members, and registering the keys they sign with."
+    },
+    {
+      "name": "Signing in",
+      "description": "Sign-in by emailed link, for people using the console."
+    },
+    {
+      "name": "Service",
+      "description": "Health and this reference."
+    }
+  ],
+  "paths": {
+    "/v1/orgs/{orgId}/proposals": {
+      "post": {
+        "operationId": "postOrgsOrgIdProposals",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Propose a payment from a vault.",
+        "description": "Builds the transaction, explains it and opens a signing round. Nothing is signed or sent: approvers sign on their own devices. Sending the same request again with the same `Idempotency-Key` never makes a second payment: it answers `201` with that proposal as it stands now. `asset` is `{\"code\":\"XLM\"}` or a code with its `issuer`.\n\n**Who can call it:** Console session, or an API key with scope `propose`. Owners, admins, preparers and approvers. A key limited to some vaults can only propose from those.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "x-api-key-scope": "propose",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "8 to 128 characters, unique per payment.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "walletId",
+                  "destination",
+                  "asset",
+                  "amount"
+                ],
+                "properties": {
+                  "walletId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "destination": {
+                    "type": "string",
+                    "minLength": 56,
+                    "maxLength": 69
+                  },
+                  "asset": {
+                    "type": "object",
+                    "required": [
+                      "code"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 12
+                      },
+                      "issuer": {
+                        "type": "string",
+                        "pattern": "^G[A-Z2-7]{55}$"
+                      }
+                    }
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                  },
+                  "memo": {
+                    "type": "string",
+                    "maxLength": 28,
+                    "description": "Also at most 28 bytes of UTF-8: a letter with an accent takes 2 bytes and an emoji 4. Over 28 characters answers `BAD_REQUEST`; within 28 characters but over 28 bytes answers `MEMO_TOO_LONG`."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The proposal. `state` is `BLOCKED` and `roundId` is `null` when the transaction could not be explained in full.",
+            "x-fields": {
+              "proposalId": "Id of the proposal.",
+              "state": "State of the proposal.",
+              "explanation": "What the transaction does, in structured plain language.",
+              "explanationHash": "Hash of the explanation, which the signing page recomputes.",
+              "roundId": "Id of the signing round, or `null`.",
+              "roundState": "State of that round. Only when the request repeats an earlier one."
+            }
+          },
+          "400": {
+            "description": "`AMOUNT_NOT_POSITIVE`: The amount must be greater than zero.\n\n`AMOUNT_OVERFLOW`: The amount is larger than the network can hold.\n\n`AMOUNT_PRECISION`: The amount has more than 7 decimal places.\n\n`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`IDEMPOTENCY_KEY_REQUIRED`: Proposing a payment needs an `Idempotency-Key` header of 8 to 128 characters.\n\n`INVALID_ASSET`: The asset must be XLM, or a code with its issuer.\n\n`INVALID_DESTINATION`: The destination must be a G… or M… address. Classic payments cannot go to contract addresses.\n\n`MEMO_TOO_LONG`: A text memo is at most 28 bytes.\n\n`SELF_PAYMENT`: The destination is the vault itself.",
+            "x-error-codes": [
+              "AMOUNT_NOT_POSITIVE",
+              "AMOUNT_OVERFLOW",
+              "AMOUNT_PRECISION",
+              "BAD_REQUEST",
+              "IDEMPOTENCY_KEY_REQUIRED",
+              "INVALID_ASSET",
+              "INVALID_DESTINATION",
+              "MEMO_TOO_LONG",
+              "SELF_PAYMENT"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`IDEMPOTENCY_KEY_REUSED`: This `Idempotency-Key` was already used for a different request. Nothing about that request is shown.\n\n`LANE_FULL`: Another payment is collecting signatures on this vault. Finish or cancel it first.\n\n`VAULT_ACCOUNT_GONE`: The vault’s account no longer exists on the network.\n\n`WALLET_NOT_ACTIVE`: The vault is read-only, or fails the safety rules now, so it takes no new payments. When a rule fails now, the message names it.",
+            "x-error-codes": [
+              "IDEMPOTENCY_KEY_REUSED",
+              "LANE_FULL",
+              "VAULT_ACCOUNT_GONE",
+              "WALLET_NOT_ACTIVE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: Too many requests: 120 a minute per API key, 5 key registration links an hour per person.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getOrgsOrgIdProposals",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "List proposals, newest first.",
+        "description": "One page at a time: 50 proposals unless `limit` says otherwise, at most 100. For the next page, pass the `proposalId` of the last proposal you received as `before`; a page with fewer proposals than you asked for is the last one. A key limited to some vaults sees only their proposals.\n\n**Who can call it:** Console session, or an API key with scope `read`. Owners, admins, approvers, preparers and viewers.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "x-api-key-scope": "read",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many proposals to return. Default 50.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "The `proposalId` of the last proposal of the page before: the list continues with the ones older than it.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of proposals.",
+            "x-fields": {
+              "proposalId": "Id of the proposal.",
+              "state": "State of the proposal.",
+              "createdAt": "When it was proposed.",
+              "walletId": "Id of the vault.",
+              "vault": "Address of the vault.",
+              "amount": "Amount as a decimal string, or `null`.",
+              "asset": "Asset code, or `null`.",
+              "destination": "Destination address, or `null`.",
+              "memo": "Memo, or `null`.",
+              "roundId": "Id of the latest signing round, or `null`.",
+              "roundState": "State of that round, or `null`.",
+              "signatures": "Signatures collected in that round.",
+              "needsMe": "Whether the caller holds a key that has not signed an open round."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: Too many requests: 120 a minute per API key, 5 key registration links an hour per person.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/proposals/{id}": {
+      "get": {
+        "operationId": "getOrgsOrgIdProposalsId",
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Read one proposal with its explanation.",
+        "description": "**Who can call it:** Console session, or an API key with scope `read`. Owners, admins, approvers, preparers and viewers. A key limited to some vaults can only read their proposals.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "x-api-key-scope": "read",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proposal.",
+            "x-fields": {
+              "proposalId": "Id of the proposal.",
+              "state": "State of the proposal.",
+              "explanation": "What the transaction does, in structured plain language.",
+              "explanationHash": "Hash of the explanation.",
+              "roundId": "Id of the latest signing round, or `null`.",
+              "roundState": "State of that round, or `null`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: Too many requests: 120 a minute per API key, 5 key registration links an hour per person.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/wallets": {
+      "get": {
+        "operationId": "getOrgsOrgIdWallets",
+        "tags": [
+          "Vaults"
+        ],
+        "summary": "List the organisation’s vaults.",
+        "description": "Each active vault is checked again against the safety rules, on its signers as last read from the network (see `ledger`) and with each key’s holder and kind as they are now. A key limited to some vaults sees only those.\n\n**Who can call it:** Console session, or an API key with scope `read`. Owners, admins, approvers, preparers and viewers.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "x-api-key-scope": "read",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of vaults.",
+            "x-fields": {
+              "walletId": "Id of the vault.",
+              "purpose": "`reserve`, `operating` or `ramp_gateway`.",
+              "address": "The vault’s Stellar account.",
+              "status": "`active`, or `read_only` when it fails the safety rules now.",
+              "importedStatus": "Its status when it was added.",
+              "thresholds": "The account’s low, medium and high thresholds.",
+              "signers": "Its signers: key, weight and who holds each.",
+              "ledger": "The ledger this state was read at.",
+              "findings": "What the safety rules found.",
+              "unknownKeys": "Signer keys registered to nobody.",
+              "reliesOnDeclared": "Holders of cold-backup keys that were only declared hardware."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: Too many requests: 120 a minute per API key, 5 key registration links an hour per person.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/wallets/import": {
+      "post": {
+        "operationId": "postOrgsOrgIdWalletsImport",
+        "tags": [
+          "Vaults"
+        ],
+        "summary": "Add an existing multisig account as a vault.",
+        "description": "The account is read from the network and checked against the safety rules. A vault that fails them is added as `read_only`.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "address",
+                  "purpose"
+                ],
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "pattern": "^G[A-Z2-7]{55}$"
+                  },
+                  "purpose": {
+                    "enum": [
+                      "reserve",
+                      "operating",
+                      "ramp_gateway"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The vault and what the safety rules found.",
+            "x-fields": {
+              "walletId": "Id of the vault.",
+              "status": "`active` or `read_only`.",
+              "report": "What the safety rules found.",
+              "unknownKeys": "Signer keys registered to nobody."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`INVALID_ADDRESS`: The vault address is not a Stellar account address (G…).",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "INVALID_ADDRESS"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ACCOUNT_NOT_FOUND`: The account does not exist on this network.",
+            "x-error-codes": [
+              "ACCOUNT_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_IMPORTED`: This account is already a vault of this organisation.",
+            "x-error-codes": [
+              "ALREADY_IMPORTED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/audit": {
+      "get": {
+        "operationId": "getOrgsOrgIdAudit",
+        "tags": [
+          "Vaults"
+        ],
+        "summary": "Read the audit log and its hash-chain check.",
+        "description": "The log covers the whole organisation, so a key limited to some vaults cannot read it.\n\n**Who can call it:** Console session, or an API key with scope `read`. Owners, admins and viewers.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "x-api-key-scope": "read",
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Return the records after this sequence number (0 for the beginning). Asks for one page instead of the whole log.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many records a page holds. Default 1000. Asks for one page instead of the whole log.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Without `after` or `limit`: every audit record, oldest first, with the result of verifying the chain. With either: one page of records and no `verification` (checking the chain takes the whole log); each record names the hash of the one before it, so a caller checks a page against the page before.",
+            "x-fields": {
+              "records": "The records: sequence number, event, subject, actor, payload, time, hash and previous hash.",
+              "head": "Where the chain ends: `count`, the number of records, and `head`, the hash of the last one (64 zeros for an empty log).",
+              "verification": "Whether the hash chain verifies, and where it breaks if it does not."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: Too many requests: 120 a minute per API key, 5 key registration links an hour per person.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rounds/{id}/ticket": {
+      "post": {
+        "operationId": "postRoundsIdTicket",
+        "tags": [
+          "Signing rounds"
+        ],
+        "summary": "Get a signing link for one round.",
+        "description": "The console hands this link to the signing page. It lasts 15 minutes, allows one write, and dies when the person signs out.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners, admins and approvers. An API key is refused; any other Bearer token is ignored: the session is what counts.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link.",
+            "x-fields": {
+              "ticket": "The signing link.",
+              "expiresAt": "When it expires."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rounds/{id}": {
+      "get": {
+        "operationId": "getRoundsId",
+        "tags": [
+          "Signing rounds"
+        ],
+        "summary": "Read a signing round: the exact transaction and its explanation.",
+        "description": "The signing page decodes `txXdr` itself, recomputes the explanation and stops if its hash differs from `explanationHash`.\n\n**Who can call it:** Console session, or the signing link for this round (`Authorization: Bearer <link>`). Owners, admins, approvers, preparers and viewers.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "signingLink": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The round.",
+            "x-fields": {
+              "roundId": "Id of the round.",
+              "state": "State of the round.",
+              "network": "The network name.",
+              "networkPassphrase": "The network passphrase the transaction is for.",
+              "txXdr": "The unsigned transaction.",
+              "txHash": "Its hash.",
+              "required": "The threshold level it needs.",
+              "explanation": "What the transaction does.",
+              "explanationHash": "Hash of the explanation.",
+              "explainContext": "What the explanation was computed from, so it can be recomputed.",
+              "signedBy": "Public keys that have signed."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`TICKET_INVALID`: The signing link is invalid, used or expired, or is for another payment.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "TICKET_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rounds/{id}/signatures": {
+      "post": {
+        "operationId": "postRoundsIdSignatures",
+        "tags": [
+          "Signing rounds"
+        ],
+        "summary": "Add one signature to a round.",
+        "description": "The signature is verified against the transaction and the signer’s registered key. When the signatures collected meet the vault’s threshold, the vault is read again from the network and, if they still meet it, the transaction is submitted in the same request with exactly the signatures it needs. Otherwise the round stays open or goes stale; `state` and `submission` say which.\n\n**Who can call it:** Console session, or the signing link for this round (`Authorization: Bearer <link>`). Owners, admins and approvers.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "signingLink": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "publicKey",
+                  "signature"
+                ],
+                "properties": {
+                  "publicKey": {
+                    "type": "string",
+                    "pattern": "^G[A-Z2-7]{55}$"
+                  },
+                  "signature": {
+                    "type": "string",
+                    "minLength": 80,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the round stands.",
+            "x-fields": {
+              "state": "State of the round after this signature.",
+              "coverage": "How far the signatures collected so far cover the threshold.",
+              "submission": "Only once the signatures meet the threshold: what the submission did. Its `state`, and `txHash`, `outcome`, `code` or `reason` when they apply."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`SIGNATURE_REJECTED`: The signature does not verify for this key over this transaction, or the key is not a signer that counts. The message says which.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "SIGNATURE_REJECTED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`TICKET_INVALID`: The signing link is invalid, used or expired, or is for another payment.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "TICKET_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`KEY_NOT_YOURS`: The signing key is not registered to the person signing.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "KEY_NOT_YOURS",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ROUND_EXPIRED`: The signing round has expired.\n\n`ROUND_NOT_OPEN`: The signing round is no longer collecting signatures.",
+            "x-error-codes": [
+              "ROUND_EXPIRED",
+              "ROUND_NOT_OPEN"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rounds/{id}/reject": {
+      "post": {
+        "operationId": "postRoundsIdReject",
+        "tags": [
+          "Signing rounds"
+        ],
+        "summary": "Reject a round.",
+        "description": "**Who can call it:** Console session, or the signing link for this round (`Authorization: Bearer <link>`). Owners, admins and approvers.",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "signingLink": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The round is rejected.",
+            "x-fields": {
+              "state": "`rejected`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`TICKET_INVALID`: The signing link is invalid, used or expired, or is for another payment.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "TICKET_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ROUND_NOT_OPEN`: The signing round is no longer collecting signatures.",
+            "x-error-codes": [
+              "ROUND_NOT_OPEN"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/rounds/{id}/cancel": {
+      "post": {
+        "operationId": "postRoundsIdCancel",
+        "tags": [
+          "Signing rounds"
+        ],
+        "summary": "Cancel an open round.",
+        "description": "Signatures already given are kept in the record.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The round is cancelled.",
+            "x-fields": {
+              "state": "`cancelled`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ROUND_NOT_OPEN`: The signing round is no longer collecting signatures.",
+            "x-error-codes": [
+              "ROUND_NOT_OPEN"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/api-keys": {
+      "get": {
+        "operationId": "getOrgsOrgIdApiKeys",
+        "tags": [
+          "API keys"
+        ],
+        "summary": "List the organisation’s API keys.",
+        "description": "Never the key itself. Revoked keys are included.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of keys, newest first.",
+            "x-fields": {
+              "id": "Id of the key.",
+              "prefix": "The 8 characters that identify it, as shown in the audit log.",
+              "name": "Its name.",
+              "scopes": "`propose`, `read` or both.",
+              "walletIds": "The vaults it is limited to, or `null` for every vault.",
+              "createdBy": "The person who created it, and for whom it acts.",
+              "createdAt": "When it was created.",
+              "lastUsedAt": "When it was last used, to the minute, or `null`.",
+              "revokedAt": "When it was revoked, or `null`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postOrgsOrgIdApiKeys",
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Create an API key.",
+        "description": "The answer holds the key once. Only its SHA-256 hash is stored.\n\n**Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "scopes"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "propose",
+                        "read"
+                      ]
+                    }
+                  },
+                  "walletIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new key.",
+            "x-fields": {
+              "id": "Id of the key.",
+              "prefix": "The 8 characters that identify it.",
+              "name": "Its name.",
+              "scopes": "Its scopes.",
+              "walletIds": "The vaults it is limited to, or `null`.",
+              "createdAt": "When it was created.",
+              "key": "The key itself, `sos_test_…`. Shown this once."
+            }
+          },
+          "400": {
+            "description": "`BAD_NAME`: An API key needs a name of 1 to 80 characters.\n\n`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`BAD_WALLETS`: `walletIds` must list at least one vault of this organisation, or be left out.",
+            "x-error-codes": [
+              "BAD_NAME",
+              "BAD_REQUEST",
+              "BAD_WALLETS"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`STEP_UP_REQUIRED`: This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "STEP_UP_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`TOO_MANY_API_KEYS`: An organisation can have 10 active API keys. Revoke one first.",
+            "x-error-codes": [
+              "TOO_MANY_API_KEYS"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/api-keys/{id}/revoke": {
+      "post": {
+        "operationId": "postOrgsOrgIdApiKeysIdRevoke",
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Revoke an API key.",
+        "description": "It stops working at once. Revoking a revoked key changes nothing.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key is revoked.",
+            "x-fields": {
+              "id": "Id of the key.",
+              "revokedAt": "When it was revoked."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/webhooks": {
+      "get": {
+        "operationId": "getOrgsOrgIdWebhooks",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "List the organisation’s webhook addresses.",
+        "description": "Never a signing secret. Deleted addresses are included, with only the origin of their address.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of addresses, newest first.",
+            "x-fields": {
+              "id": "Id of the address.",
+              "url": "The address; for a deleted one, only its origin.",
+              "events": "The event types it receives, or `null` for every type.",
+              "createdBy": "The person who added it.",
+              "createdAt": "When it was added.",
+              "deletedAt": "When it was deleted, or `null`.",
+              "secretRotatedAt": "When its signing secret was last replaced, or `null` if it still has its first one."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postOrgsOrgIdWebhooks",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Add a webhook address.",
+        "description": "The answer holds the signing secret once; the server does not store it. The address hears only what happens from now on. `events` lists the event types wanted, or is left out for all: `proposal.created`, `round.opened`, `signature.added`, `round.submitted`, `round.failed`, `round.rejected`, `round.cancelled`, `round.expired`, `round.stale`, `transaction.confirmed`, `transaction.failed`.\n\n**Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 2000
+                  },
+                  "events": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new address and its signing secret.",
+            "x-fields": {
+              "id": "Id of the address.",
+              "url": "The address.",
+              "events": "The event types it receives, or `null`.",
+              "createdAt": "When it was added.",
+              "secret": "The signing secret, `whsec_…`. Shown this once."
+            }
+          },
+          "400": {
+            "description": "`BAD_EVENTS`: A webhook’s `events` must be left out for every event, or list event types from the reference.\n\n`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`BAD_URL`: A webhook address must be a public `https://` host name: no IP address, no user name or password, no local or internal name.",
+            "x-error-codes": [
+              "BAD_EVENTS",
+              "BAD_REQUEST",
+              "BAD_URL"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`STEP_UP_REQUIRED`: This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "STEP_UP_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`TOO_MANY_WEBHOOKS`: An organisation can have 5 webhook addresses. Delete one first.",
+            "x-error-codes": [
+              "TOO_MANY_WEBHOOKS"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/webhooks/{id}/delete": {
+      "post": {
+        "operationId": "postOrgsOrgIdWebhooksIdDelete",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Delete a webhook address.",
+        "description": "Nothing more is sent to it: deliveries still waiting are marked `cancelled`. Only the origin of the address is kept. Deleting a deleted address changes nothing.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address is deleted.",
+            "x-fields": {
+              "id": "Id of the address.",
+              "deletedAt": "When it was deleted."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/webhooks/{id}/rotate-secret": {
+      "post": {
+        "operationId": "postOrgsOrgIdWebhooksIdRotateSecret",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Replace a webhook address’s signing secret.",
+        "description": "For a secret that may have leaked. The answer holds the new secret once; the server does not store it. The change is immediate: every attempt that starts after it is signed with the new secret, deliveries still waiting or being retried included; a request already on its way can still arrive signed with the old one. Until your server has the new secret it will refuse what arrives; answer those requests with an error status and they are tried again within the usual 8 attempts, which replacing the secret does not extend. Each call makes another new secret.\n\n**Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The address has a new signing secret.",
+            "x-fields": {
+              "id": "Id of the address.",
+              "secret": "The new signing secret, `whsec_…`. Shown this once.",
+              "secretRotatedAt": "When it was replaced."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`STEP_UP_REQUIRED`: This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "STEP_UP_REQUIRED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/webhooks/{id}/test": {
+      "post": {
+        "operationId": "postOrgsOrgIdWebhooksIdTest",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "Send a test event to a webhook address.",
+        "description": "Queues one `webhook.test` event, signed like any other. While one is still waiting, asking again answers that one.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The test is queued.",
+            "x-fields": {
+              "deliveryId": "Id of the delivery.",
+              "eventId": "Id of the test event."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "getOrgsOrgIdWebhooksIdDeliveries",
+        "tags": [
+          "Webhooks"
+        ],
+        "summary": "List the latest deliveries to a webhook address.",
+        "description": "The latest 50, newest first, for a live or a deleted address. A delivery is tried up to 8 times over about 21 hours. Finished deliveries are deleted 30 days after they finished.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. No Bearer token of any kind. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of deliveries.",
+            "x-fields": {
+              "id": "Id of the delivery.",
+              "eventId": "Id of the event.",
+              "eventType": "Type of the event.",
+              "status": "`pending`, `delivered`, `failed` (given up on) or `cancelled` (the address was deleted).",
+              "attempts": "Attempts made so far.",
+              "lastStatus": "HTTP status of the last attempt, or `null`.",
+              "lastError": "A short code for why the last attempt failed, or `null`.",
+              "createdAt": "When the event was queued.",
+              "deliveredAt": "When it was delivered, or `null`.",
+              "nextAttemptAt": "When the next attempt is due, or `null`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`NOT_FOUND`: No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation.",
+            "x-error-codes": [
+              "NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/vaults/plan": {
+      "post": {
+        "operationId": "postOrgsOrgIdVaultsPlan",
+        "tags": [
+          "Creating a vault"
+        ],
+        "summary": "Work out a vault’s signer setup from its members.",
+        "description": "Computes weights and thresholds that keep the safety rules for the keys listed. Stores nothing.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "members"
+                ],
+                "properties": {
+                  "members": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "personId",
+                        "publicKey",
+                        "role"
+                      ],
+                      "properties": {
+                        "personId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "publicKey": {
+                          "type": "string",
+                          "pattern": "^G[A-Z2-7]{55}$"
+                        },
+                        "role": {
+                          "enum": [
+                            "owner",
+                            "admin",
+                            "approver",
+                            "cold_backup"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The plan.",
+            "x-fields": {
+              "signers": "Each key with its holder, role, device and weight.",
+              "thresholds": "Low, medium and high thresholds.",
+              "tier": "The shape of the setup.",
+              "summary": "The plan in plain sentences."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`DUPLICATE_KEY`: The same signing key is listed twice in a vault plan.\n\n`KEY_NOT_REGISTERED`: A key in a vault plan is not a registered signing key of the member it is listed for.\n\n`PLAN_IMPOSSIBLE`: No signer setup for these members can keep the vault safety rules. The message says why.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "DUPLICATE_KEY",
+              "KEY_NOT_REGISTERED",
+              "PLAN_IMPOSSIBLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/vaults/setup": {
+      "post": {
+        "operationId": "postOrgsOrgIdVaultsSetup",
+        "tags": [
+          "Creating a vault"
+        ],
+        "summary": "Start creating a vault and get its setup link.",
+        "description": "The same checks as the plan. The link lasts 30 minutes and is handed to the signing page.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "purpose",
+                  "members"
+                ],
+                "properties": {
+                  "purpose": {
+                    "enum": [
+                      "reserve",
+                      "operating",
+                      "ramp_gateway"
+                    ]
+                  },
+                  "members": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "personId",
+                        "publicKey",
+                        "role"
+                      ],
+                      "properties": {
+                        "personId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "publicKey": {
+                          "type": "string",
+                          "pattern": "^G[A-Z2-7]{55}$"
+                        },
+                        "role": {
+                          "enum": [
+                            "owner",
+                            "admin",
+                            "approver",
+                            "cold_backup"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The setup link and the plan.",
+            "x-fields": {
+              "ticket": "The setup link. Shown once.",
+              "expiresAt": "When it expires.",
+              "plan": "The plan, as `vaults/plan` answers it."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`DUPLICATE_KEY`: The same signing key is listed twice in a vault plan.\n\n`KEY_NOT_REGISTERED`: A key in a vault plan is not a registered signing key of the member it is listed for.\n\n`PLAN_IMPOSSIBLE`: No signer setup for these members can keep the vault safety rules. The message says why.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "DUPLICATE_KEY",
+              "KEY_NOT_REGISTERED",
+              "PLAN_IMPOSSIBLE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault-setup": {
+      "get": {
+        "operationId": "getVaultSetup",
+        "tags": [
+          "Creating a vault"
+        ],
+        "summary": "Read a vault setup.",
+        "description": "**Who can call it:** A vault setup link (`Authorization: Bearer <link>`).",
+        "security": [
+          {
+            "setupLink": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The setup.",
+            "x-fields": {
+              "purpose": "What the vault is for.",
+              "plan": "The plan.",
+              "network": "The network name.",
+              "newAccount": "The new account, once funded, or `null`.",
+              "completed": "Whether the vault exists.",
+              "walletId": "Id of the vault once it exists, or `null`."
+            }
+          },
+          "401": {
+            "description": "`SETUP_INVALID`: The vault setup link is invalid or expired.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "SETUP_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.",
+            "x-error-codes": [
+              "API_KEY_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault-setup/fund": {
+      "post": {
+        "operationId": "postVaultSetupFund",
+        "tags": [
+          "Creating a vault"
+        ],
+        "summary": "Fund the new vault account with test XLM.",
+        "description": "Testnet only. The key is generated on the signing page and used once, to sign the setup transaction that removes it as a signer.\n\n**Who can call it:** A vault setup link (`Authorization: Bearer <link>`).",
+        "security": [
+          {
+            "setupLink": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "publicKey"
+                ],
+                "properties": {
+                  "publicKey": {
+                    "type": "string",
+                    "pattern": "^G[A-Z2-7]{55}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account is funded.",
+            "x-fields": {
+              "funded": "`true`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`INVALID_KEY`: Not a Stellar public key (G…).\n\n`NOT_TESTNET`: Automatic funding of a new vault account exists on testnet only.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "INVALID_KEY",
+              "NOT_TESTNET"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SETUP_INVALID`: The vault setup link is invalid or expired.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "SETUP_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.",
+            "x-error-codes": [
+              "API_KEY_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_DONE`: This vault is already set up.",
+            "x-error-codes": [
+              "ALREADY_DONE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`FUNDING_FAILED`: The testnet faucet did not fund the new account.",
+            "x-error-codes": [
+              "FUNDING_FAILED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault-setup/build": {
+      "post": {
+        "operationId": "postVaultSetupBuild",
+        "tags": [
+          "Creating a vault"
+        ],
+        "summary": "Build and explain the one setup transaction.",
+        "description": "It sets the planned signers, weights and thresholds on the new account. The plan is checked again against the safety rules first.\n\n**Who can call it:** A vault setup link (`Authorization: Bearer <link>`).",
+        "security": [
+          {
+            "setupLink": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The unsigned transaction and its explanation.",
+            "x-fields": {
+              "txXdr": "The unsigned transaction.",
+              "txHash": "Its hash.",
+              "network": "The network name.",
+              "networkPassphrase": "The network passphrase.",
+              "explanation": "What the transaction does.",
+              "explanationHash": "Hash of the explanation.",
+              "explainContext": "What the explanation was computed from."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`PLAN_INVALID`: The vault plan breaks a safety rule. The message says why.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "PLAN_INVALID"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SETUP_INVALID`: The vault setup link is invalid or expired.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "SETUP_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.",
+            "x-error-codes": [
+              "API_KEY_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ACCOUNT_NOT_READY`: The new vault account is not on the ledger yet. Try again in a few seconds.\n\n`ALREADY_DONE`: This vault is already set up.\n\n`NOT_FRESH`: The new vault account already has signers or a changed master key.\n\n`NOT_FUNDED`: Fund the new vault account first.\n\n`SETUP_CHANGED`: The vault setup changed while its transaction was being built. Try again.",
+            "x-error-codes": [
+              "ACCOUNT_NOT_READY",
+              "ALREADY_DONE",
+              "NOT_FRESH",
+              "NOT_FUNDED",
+              "SETUP_CHANGED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vault-setup/submit": {
+      "post": {
+        "operationId": "postVaultSetupSubmit",
+        "tags": [
+          "Creating a vault"
+        ],
+        "summary": "Submit the signed setup transaction and add the vault.",
+        "description": "The transaction must be the one that was built, with exactly one signature, from the new account. Safe to send again: an applied transaction is not submitted twice.\n\n**Who can call it:** A vault setup link (`Authorization: Bearer <link>`).",
+        "security": [
+          {
+            "setupLink": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "signedXdr"
+                ],
+                "properties": {
+                  "signedXdr": {
+                    "type": "string",
+                    "minLength": 40,
+                    "maxLength": 20000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The vault.",
+            "x-fields": {
+              "walletId": "Id of the vault.",
+              "status": "`active` or `read_only`.",
+              "address": "The vault’s Stellar account."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`SIGNATURE_INVALID`: The vault setup transaction must carry exactly one valid signature, from the new account.\n\n`TX_CHANGED`: The signed setup transaction is not the one that was explained.\n\n`XDR_INVALID`: Not a transaction for this network.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "SIGNATURE_INVALID",
+              "TX_CHANGED",
+              "XDR_INVALID"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`SETUP_INVALID`: The vault setup link is invalid or expired.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "SETUP_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`ACCOUNT_NOT_FOUND`: The account does not exist on this network.",
+            "x-error-codes": [
+              "ACCOUNT_NOT_FOUND"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_DONE`: This vault is already set up.\n\n`ALREADY_IMPORTED`: This account is already a vault of this organisation.\n\n`NOT_BUILT`: Build the vault setup transaction before submitting it.\n\n`SETUP_NOT_APPLIED`: The account on the network is not set up as planned yet. Try again in a minute.\n\n`SETUP_PENDING`: The network has not confirmed the setup transaction yet. Try again in a minute.",
+            "x-error-codes": [
+              "ALREADY_DONE",
+              "ALREADY_IMPORTED",
+              "NOT_BUILT",
+              "SETUP_NOT_APPLIED",
+              "SETUP_PENDING"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`SETUP_FAILED`: The vault setup transaction failed on the network. Start the setup again.\n\n`SUBMIT_REJECTED`: The network rejected the vault setup transaction.",
+            "x-error-codes": [
+              "SETUP_FAILED",
+              "SUBMIT_REJECTED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": [
+          "Team and signing keys"
+        ],
+        "summary": "Who is signed in, and their organisations.",
+        "description": "**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The person.",
+            "x-fields": {
+              "personId": "Id of the person.",
+              "displayName": "Their name.",
+              "email": "Their email, or `null`.",
+              "orgs": "Their organisations: `orgId`, `name`, `role` and `network`.",
+              "keyAlertsEmailed": "Whether this server really emails new-key alerts."
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/members": {
+      "get": {
+        "operationId": "getOrgsOrgIdMembers",
+        "tags": [
+          "Team and signing keys"
+        ],
+        "summary": "List the organisation’s members and their signing keys.",
+        "description": "**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners, admins, approvers, preparers and viewers.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A list of members.",
+            "x-fields": {
+              "personId": "Id of the person.",
+              "displayName": "Their name.",
+              "email": "Their email, or `null`.",
+              "role": "Their role.",
+              "signingKeys": "Their public keys.",
+              "keys": "Each key with its code, device class and when it was registered."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postOrgsOrgIdMembers",
+        "tags": [
+          "Team and signing keys"
+        ],
+        "summary": "Add a member.",
+        "description": "Adding an owner, admin or approver needs a sign-in less than 15 minutes old, because those roles can hold a signing key. Only an owner can add an owner.\n\n**Who can call it:** Console session (the `sos_session` cookie). Writes must come from the console’s origin. Owners and admins.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "displayName",
+                  "role"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "role": {
+                    "enum": [
+                      "owner",
+                      "admin",
+                      "approver",
+                      "preparer",
+                      "viewer",
+                      "developer"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The member.",
+            "x-fields": {
+              "personId": "Id of the person.",
+              "email": "Their email.",
+              "role": "Their role."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`INVALID_EMAIL`: Not a valid email address.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "INVALID_EMAIL"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`STEP_UP_REQUIRED`: This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "STEP_UP_REQUIRED",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`ALREADY_MEMBER`: This person is already a member.",
+            "x-error-codes": [
+              "ALREADY_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{orgId}/key-registration/ticket": {
+      "post": {
+        "operationId": "postOrgsOrgIdKeyRegistrationTicket",
+        "tags": [
+          "Team and signing keys"
+        ],
+        "summary": "Get a one-time link to register a signing key.",
+        "description": "The console hands this link to the signing page. It lasts 15 minutes and dies when the person signs out. At most 5 links an hour and 5 keys per person.\n\n**Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners, admins and approvers.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The link.",
+            "x-fields": {
+              "ticket": "The registration link.",
+              "expiresAt": "When it expires."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`NETWORK_UNSUPPORTED`: Key registration is not available on this server’s network.",
+            "x-error-codes": [
+              "BAD_REQUEST",
+              "NETWORK_UNSUPPORTED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`BAD_ORIGIN`: A request made with the session cookie did not come from the console.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.\n\n`STEP_UP_REQUIRED`: This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request.\n\n`TICKET_SCOPE`: A signing link only works on its own payment, and never where a console session is required.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "BAD_ORIGIN",
+              "FORBIDDEN",
+              "NOT_A_MEMBER",
+              "STEP_UP_REQUIRED",
+              "TICKET_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`KEY_LIMIT`: A person can register at most 5 signing keys.",
+            "x-error-codes": [
+              "KEY_LIMIT"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`RATE_LIMITED`: Too many requests: 120 a minute per API key, 5 key registration links an hour per person.",
+            "x-error-codes": [
+              "RATE_LIMITED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/key-registration": {
+      "get": {
+        "operationId": "getKeyRegistration",
+        "tags": [
+          "Team and signing keys"
+        ],
+        "summary": "Read what a registration link is for.",
+        "description": "Does not use the link up.\n\n**Who can call it:** A key registration link (`Authorization: Bearer <link>`): one use, 15 minutes.",
+        "security": [
+          {
+            "registrationLink": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who the link is for and what to sign.",
+            "x-fields": {
+              "displayName": "The person’s name.",
+              "email": "Their email, or `null`.",
+              "orgName": "The organisation.",
+              "personId": "Id of the person.",
+              "network": "The network name.",
+              "nonce": "A value to include in the signed message.",
+              "expiresAt": "When the link expires.",
+              "existingKeys": "Keys the person already has.",
+              "declaredHardwareAllowed": "Whether this server accepts declared hardware keys."
+            }
+          },
+          "400": {
+            "description": "`NETWORK_UNSUPPORTED`: Key registration is not available on this server’s network.",
+            "x-error-codes": [
+              "NETWORK_UNSUPPORTED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`REGISTRATION_INVALID`: The key registration link is invalid, used or expired.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "REGISTRATION_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "postKeyRegistration",
+        "tags": [
+          "Team and signing keys"
+        ],
+        "summary": "Register a signing key with a proof that the person holds it.",
+        "description": "`proof` is a signature, by the key, over a message built on the signing page that names the network, the person, the key, its kind and the link. Uses the link up. `201` for a new key, `200` when the person already had it.\n\n**Who can call it:** A key registration link (`Authorization: Bearer <link>`): one use, 15 minutes.",
+        "security": [
+          {
+            "registrationLink": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "publicKey",
+                  "method",
+                  "proof"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "publicKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "method": {
+                    "enum": [
+                      "in_app",
+                      "freighter",
+                      "pasted"
+                    ]
+                  },
+                  "declaredHardware": {
+                    "type": "boolean"
+                  },
+                  "proof": {
+                    "type": "string",
+                    "minLength": 80,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The key as stored.",
+            "x-fields": {
+              "status": "`registered` or `already_registered`.",
+              "publicKey": "The key.",
+              "code": "Its 16-character key code.",
+              "deviceClass": "The kind of key.",
+              "declared": "Whether it was declared hardware.",
+              "alertsEmailed": "Whether alert emails were really sent."
+            }
+          },
+          "201": {
+            "description": "The key as stored.",
+            "x-fields": {
+              "status": "`registered` or `already_registered`.",
+              "publicKey": "The key.",
+              "code": "Its 16-character key code.",
+              "deviceClass": "The kind of key.",
+              "declared": "Whether it was declared hardware.",
+              "alertsEmailed": "Whether alert emails were really sent."
+            }
+          },
+          "400": {
+            "description": "`BAD_PROOF`: The signed proof of key ownership does not verify for this person and key.\n\n`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.\n\n`DECLARED_HARDWARE_IN_APP`: A key generated on the signing page can never be declared a hardware key.\n\n`INVALID_KEY`: Not a Stellar public key (G…).\n\n`NETWORK_UNSUPPORTED`: Key registration is not available on this server’s network.\n\n`SECRET_KEY`: A secret key (S…) was sent where a public key belongs. Treat that key as exposed.",
+            "x-error-codes": [
+              "BAD_PROOF",
+              "BAD_REQUEST",
+              "DECLARED_HARDWARE_IN_APP",
+              "INVALID_KEY",
+              "NETWORK_UNSUPPORTED",
+              "SECRET_KEY"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`REGISTRATION_INVALID`: The key registration link is invalid, used or expired.\n\n`UNAUTHENTICATED`: No valid credential: no session, an expired session, or an API key that is unknown or revoked.",
+            "x-error-codes": [
+              "REGISTRATION_INVALID",
+              "UNAUTHENTICATED"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.\n\n`DECLARED_HARDWARE_OFF`: This server does not accept declared hardware keys.\n\n`FORBIDDEN`: The person’s role does not allow this.\n\n`NOT_A_MEMBER`: The person is not a member of this organisation.",
+            "x-error-codes": [
+              "API_KEY_SCOPE",
+              "DECLARED_HARDWARE_OFF",
+              "FORBIDDEN",
+              "NOT_A_MEMBER"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`KEY_LIMIT`: A person can register at most 5 signing keys.\n\n`KEY_TAKEN`: This signing key is registered to someone else.",
+            "x-error-codes": [
+              "KEY_LIMIT",
+              "KEY_TAKEN"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/magic-link": {
+      "post": {
+        "operationId": "postAuthMagicLink",
+        "tags": [
+          "Signing in"
+        ],
+        "summary": "Email a sign-in link.",
+        "description": "The answer and its timing are the same whether or not the address belongs to a member.\n\n**Who can call it:** Anyone: no credential needed.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted.",
+            "x-fields": {
+              "status": "A sentence saying a link is on its way if the address belongs to a member."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/verify": {
+      "post": {
+        "operationId": "postAuthVerify",
+        "tags": [
+          "Signing in"
+        ],
+        "summary": "Exchange a sign-in link for a console session.",
+        "description": "Sets the `sos_session` cookie (HttpOnly, SameSite=Strict) for 12 hours. The link works once, for 15 minutes. The request must come from the console’s origin.\n\n**Who can call it:** Anyone: no credential needed.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session.",
+            "x-fields": {
+              "personId": "Id of the person.",
+              "expiresAt": "When the session expires."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`INVALID_LINK`: The sign-in link is invalid, used or expired.",
+            "x-error-codes": [
+              "INVALID_LINK"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`BAD_ORIGIN`: A request made with the session cookie did not come from the console.",
+            "x-error-codes": [
+              "BAD_ORIGIN"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "postAuthLogout",
+        "tags": [
+          "Signing in"
+        ],
+        "summary": "Sign out.",
+        "description": "Ends the session of the `sos_session` cookie, if one is sent, and with it every signing or registration link handed out from that session.\n\n**Who can call it:** Anyone: no credential needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Signed out.",
+            "x-fields": {
+              "ok": "`true`."
+            }
+          },
+          "400": {
+            "description": "`BAD_REQUEST`: The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field.",
+            "x-error-codes": [
+              "BAD_REQUEST"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`API_KEY_SCOPE`: An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin.",
+            "x-error-codes": [
+              "API_KEY_SCOPE"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "getHealthz",
+        "tags": [
+          "Service"
+        ],
+        "summary": "Whether the server is up.",
+        "description": "**Who can call it:** Anyone: no credential needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Up.",
+            "x-fields": {
+              "ok": "`true`."
+            }
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "getOpenapi.json",
+        "tags": [
+          "Service"
+        ],
+        "summary": "This reference, as an OpenAPI 3.1 document.",
+        "description": "Built from the routes this server registered, so it describes this server.\n\n**Who can call it:** Anyone: no credential needed.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The document."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key (`sos_test_…`), created in the console by an owner or admin. It can propose payments and read; it can never sign."
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sos_session",
+        "description": "The console’s session, set by signing in with an emailed link. HttpOnly and SameSite=Strict: for the console, not for programs."
+      },
+      "signingLink": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A 15-minute link for one signing round, handed by the console to the signing page. One write."
+      },
+      "registrationLink": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A one-time, 15-minute link to register a signing key, handed by the console to the signing page."
+      },
+      "setupLink": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A link for one vault setup, handed by the console to the signing page."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ACCOUNT_NOT_FOUND",
+                  "ACCOUNT_NOT_READY",
+                  "ALREADY_DONE",
+                  "ALREADY_IMPORTED",
+                  "ALREADY_MEMBER",
+                  "AMOUNT_FORMAT",
+                  "AMOUNT_INVALID",
+                  "AMOUNT_NOT_POSITIVE",
+                  "AMOUNT_OVERFLOW",
+                  "AMOUNT_PRECISION",
+                  "API_KEY_SCOPE",
+                  "BAD_EVENTS",
+                  "BAD_NAME",
+                  "BAD_ORIGIN",
+                  "BAD_PROOF",
+                  "BAD_REQUEST",
+                  "BAD_SCOPES",
+                  "BAD_URL",
+                  "BAD_WALLETS",
+                  "DECLARED_HARDWARE_IN_APP",
+                  "DECLARED_HARDWARE_OFF",
+                  "DECLARED_NOT_HARDWARE",
+                  "DUPLICATE_KEY",
+                  "FORBIDDEN",
+                  "FUNDING_FAILED",
+                  "IDEMPOTENCY_KEY_REQUIRED",
+                  "IDEMPOTENCY_KEY_REUSED",
+                  "INTERNAL",
+                  "INVALID_ADDRESS",
+                  "INVALID_ASSET",
+                  "INVALID_DESTINATION",
+                  "INVALID_EMAIL",
+                  "INVALID_KEY",
+                  "INVALID_LINK",
+                  "KEY_LIMIT",
+                  "KEY_NOT_REGISTERED",
+                  "KEY_NOT_YOURS",
+                  "KEY_TAKEN",
+                  "LANE_FULL",
+                  "LANE_MISSING",
+                  "MEMO_TOO_LONG",
+                  "NETWORK_UNSUPPORTED",
+                  "NOT_A_MEMBER",
+                  "NOT_BUILT",
+                  "NOT_FOUND",
+                  "NOT_FRESH",
+                  "NOT_FUNDED",
+                  "NOT_TESTNET",
+                  "PAYLOAD_TOO_LARGE",
+                  "PLAN_IMPOSSIBLE",
+                  "PLAN_INVALID",
+                  "RATE_LIMITED",
+                  "REASON_TOO_LONG",
+                  "REGISTRATION_INVALID",
+                  "ROUND_EXPIRED",
+                  "ROUND_NOT_OPEN",
+                  "SECRET_KEY",
+                  "SELF_PAYMENT",
+                  "SETUP_CHANGED",
+                  "SETUP_FAILED",
+                  "SETUP_INVALID",
+                  "SETUP_NOT_APPLIED",
+                  "SETUP_PENDING",
+                  "SIGNATURE_INVALID",
+                  "SIGNATURE_REJECTED",
+                  "STEP_UP_REQUIRED",
+                  "SUBMIT_REJECTED",
+                  "TICKET_INVALID",
+                  "TICKET_SCOPE",
+                  "TOO_MANY_API_KEYS",
+                  "TOO_MANY_SIGNERS",
+                  "TOO_MANY_WEBHOOKS",
+                  "TX_CHANGED",
+                  "UNAUTHENTICATED",
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "VAULT_ACCOUNT_GONE",
+                  "WALLET_NOT_ACTIVE",
+                  "XDR_INVALID"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "For people. May change; match on `code`."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-errors": {
+    "ACCOUNT_NOT_FOUND": {
+      "status": 404,
+      "meaning": "The account does not exist on this network."
+    },
+    "ACCOUNT_NOT_READY": {
+      "status": 409,
+      "meaning": "The new vault account is not on the ledger yet. Try again in a few seconds."
+    },
+    "ALREADY_DONE": {
+      "status": 409,
+      "meaning": "This vault is already set up."
+    },
+    "ALREADY_IMPORTED": {
+      "status": 409,
+      "meaning": "This account is already a vault of this organisation."
+    },
+    "ALREADY_MEMBER": {
+      "status": 409,
+      "meaning": "This person is already a member."
+    },
+    "AMOUNT_FORMAT": {
+      "status": 400,
+      "meaning": "The amount is not a plain decimal."
+    },
+    "AMOUNT_INVALID": {
+      "status": 400,
+      "meaning": "The amount cannot be read."
+    },
+    "AMOUNT_NOT_POSITIVE": {
+      "status": 400,
+      "meaning": "The amount must be greater than zero."
+    },
+    "AMOUNT_OVERFLOW": {
+      "status": 400,
+      "meaning": "The amount is larger than the network can hold."
+    },
+    "AMOUNT_PRECISION": {
+      "status": 400,
+      "meaning": "The amount has more than 7 decimal places."
+    },
+    "API_KEY_SCOPE": {
+      "status": 403,
+      "meaning": "An API key cannot do this: the route does not take keys, the key lacks the scope, is for another organisation or vault, or the person who created it is no longer an owner or admin."
+    },
+    "BAD_EVENTS": {
+      "status": 400,
+      "meaning": "A webhook’s `events` must be left out for every event, or list event types from the reference."
+    },
+    "BAD_NAME": {
+      "status": 400,
+      "meaning": "An API key needs a name of 1 to 80 characters."
+    },
+    "BAD_ORIGIN": {
+      "status": 403,
+      "meaning": "A request made with the session cookie did not come from the console."
+    },
+    "BAD_PROOF": {
+      "status": 400,
+      "meaning": "The signed proof of key ownership does not verify for this person and key."
+    },
+    "BAD_REQUEST": {
+      "status": 400,
+      "meaning": "The request is malformed: the body is not valid JSON, or a field is missing, of the wrong type or outside its limits. The message names the field."
+    },
+    "BAD_SCOPES": {
+      "status": 400,
+      "meaning": "Scopes must be one or both of `propose` and `read`."
+    },
+    "BAD_URL": {
+      "status": 400,
+      "meaning": "A webhook address must be a public `https://` host name: no IP address, no user name or password, no local or internal name."
+    },
+    "BAD_WALLETS": {
+      "status": 400,
+      "meaning": "`walletIds` must list at least one vault of this organisation, or be left out."
+    },
+    "DECLARED_HARDWARE_IN_APP": {
+      "status": 400,
+      "meaning": "A key generated on the signing page can never be declared a hardware key."
+    },
+    "DECLARED_HARDWARE_OFF": {
+      "status": 403,
+      "meaning": "This server does not accept declared hardware keys."
+    },
+    "DECLARED_NOT_HARDWARE": {
+      "status": 400,
+      "meaning": "Only a hardware key can be declared hardware."
+    },
+    "DUPLICATE_KEY": {
+      "status": 400,
+      "meaning": "The same signing key is listed twice in a vault plan."
+    },
+    "FORBIDDEN": {
+      "status": 403,
+      "meaning": "The person’s role does not allow this."
+    },
+    "FUNDING_FAILED": {
+      "status": 502,
+      "meaning": "The testnet faucet did not fund the new account."
+    },
+    "IDEMPOTENCY_KEY_REQUIRED": {
+      "status": 400,
+      "meaning": "Proposing a payment needs an `Idempotency-Key` header of 8 to 128 characters."
+    },
+    "IDEMPOTENCY_KEY_REUSED": {
+      "status": 409,
+      "meaning": "This `Idempotency-Key` was already used for a different request. Nothing about that request is shown."
+    },
+    "INTERNAL": {
+      "status": 500,
+      "meaning": "The server failed. Nothing is said about why; the request may be sent again."
+    },
+    "INVALID_ADDRESS": {
+      "status": 400,
+      "meaning": "The vault address is not a Stellar account address (G…)."
+    },
+    "INVALID_ASSET": {
+      "status": 400,
+      "meaning": "The asset must be XLM, or a code with its issuer."
+    },
+    "INVALID_DESTINATION": {
+      "status": 400,
+      "meaning": "The destination must be a G… or M… address. Classic payments cannot go to contract addresses."
+    },
+    "INVALID_EMAIL": {
+      "status": 400,
+      "meaning": "Not a valid email address."
+    },
+    "INVALID_KEY": {
+      "status": 400,
+      "meaning": "Not a Stellar public key (G…)."
+    },
+    "INVALID_LINK": {
+      "status": 401,
+      "meaning": "The sign-in link is invalid, used or expired."
+    },
+    "KEY_LIMIT": {
+      "status": 409,
+      "meaning": "A person can register at most 5 signing keys."
+    },
+    "KEY_NOT_REGISTERED": {
+      "status": 400,
+      "meaning": "A key in a vault plan is not a registered signing key of the member it is listed for."
+    },
+    "KEY_NOT_YOURS": {
+      "status": 403,
+      "meaning": "The signing key is not registered to the person signing."
+    },
+    "KEY_TAKEN": {
+      "status": 409,
+      "meaning": "This signing key is registered to someone else."
+    },
+    "LANE_FULL": {
+      "status": 409,
+      "meaning": "Another payment is collecting signatures on this vault. Finish or cancel it first."
+    },
+    "LANE_MISSING": {
+      "status": 500,
+      "meaning": "The vault has no sequence lane. This is a server fault."
+    },
+    "MEMO_TOO_LONG": {
+      "status": 400,
+      "meaning": "A text memo is at most 28 bytes."
+    },
+    "NETWORK_UNSUPPORTED": {
+      "status": 400,
+      "meaning": "Key registration is not available on this server’s network."
+    },
+    "NOT_A_MEMBER": {
+      "status": 403,
+      "meaning": "The person is not a member of this organisation."
+    },
+    "NOT_BUILT": {
+      "status": 409,
+      "meaning": "Build the vault setup transaction before submitting it."
+    },
+    "NOT_FOUND": {
+      "status": 404,
+      "meaning": "No such route, or no such person, vault, proposal, signing round, API key or webhook address in this organisation."
+    },
+    "NOT_FRESH": {
+      "status": 409,
+      "meaning": "The new vault account already has signers or a changed master key."
+    },
+    "NOT_FUNDED": {
+      "status": 409,
+      "meaning": "Fund the new vault account first."
+    },
+    "NOT_TESTNET": {
+      "status": 400,
+      "meaning": "Automatic funding of a new vault account exists on testnet only."
+    },
+    "PAYLOAD_TOO_LARGE": {
+      "status": 413,
+      "meaning": "The request body is larger than 256 KB."
+    },
+    "PLAN_IMPOSSIBLE": {
+      "status": 400,
+      "meaning": "No signer setup for these members can keep the vault safety rules. The message says why."
+    },
+    "PLAN_INVALID": {
+      "status": 400,
+      "meaning": "The vault plan breaks a safety rule. The message says why."
+    },
+    "RATE_LIMITED": {
+      "status": 429,
+      "meaning": "Too many requests: 120 a minute per API key, 5 key registration links an hour per person."
+    },
+    "REASON_TOO_LONG": {
+      "status": 400,
+      "meaning": "A reason is at most 500 characters."
+    },
+    "REGISTRATION_INVALID": {
+      "status": 401,
+      "meaning": "The key registration link is invalid, used or expired."
+    },
+    "ROUND_EXPIRED": {
+      "status": 409,
+      "meaning": "The signing round has expired."
+    },
+    "ROUND_NOT_OPEN": {
+      "status": 409,
+      "meaning": "The signing round is no longer collecting signatures."
+    },
+    "SECRET_KEY": {
+      "status": 400,
+      "meaning": "A secret key (S…) was sent where a public key belongs. Treat that key as exposed."
+    },
+    "SELF_PAYMENT": {
+      "status": 400,
+      "meaning": "The destination is the vault itself."
+    },
+    "SETUP_CHANGED": {
+      "status": 409,
+      "meaning": "The vault setup changed while its transaction was being built. Try again."
+    },
+    "SETUP_FAILED": {
+      "status": 502,
+      "meaning": "The vault setup transaction failed on the network. Start the setup again."
+    },
+    "SETUP_INVALID": {
+      "status": 401,
+      "meaning": "The vault setup link is invalid or expired."
+    },
+    "SETUP_NOT_APPLIED": {
+      "status": 409,
+      "meaning": "The account on the network is not set up as planned yet. Try again in a minute."
+    },
+    "SETUP_PENDING": {
+      "status": 409,
+      "meaning": "The network has not confirmed the setup transaction yet. Try again in a minute."
+    },
+    "SIGNATURE_INVALID": {
+      "status": 400,
+      "meaning": "The vault setup transaction must carry exactly one valid signature, from the new account."
+    },
+    "SIGNATURE_REJECTED": {
+      "status": 400,
+      "meaning": "The signature does not verify for this key over this transaction, or the key is not a signer that counts. The message says which."
+    },
+    "STEP_UP_REQUIRED": {
+      "status": 403,
+      "meaning": "This needs a sign-in less than 15 minutes old. Sign in again, then repeat the request."
+    },
+    "SUBMIT_REJECTED": {
+      "status": 502,
+      "meaning": "The network rejected the vault setup transaction."
+    },
+    "TICKET_INVALID": {
+      "status": 401,
+      "meaning": "The signing link is invalid, used or expired, or is for another payment."
+    },
+    "TICKET_SCOPE": {
+      "status": 403,
+      "meaning": "A signing link only works on its own payment, and never where a console session is required."
+    },
+    "TOO_MANY_API_KEYS": {
+      "status": 409,
+      "meaning": "An organisation can have 10 active API keys. Revoke one first."
+    },
+    "TOO_MANY_SIGNERS": {
+      "status": 400,
+      "meaning": "A Stellar account can have at most 20 signers."
+    },
+    "TOO_MANY_WEBHOOKS": {
+      "status": 409,
+      "meaning": "An organisation can have 5 webhook addresses. Delete one first."
+    },
+    "TX_CHANGED": {
+      "status": 400,
+      "meaning": "The signed setup transaction is not the one that was explained."
+    },
+    "UNAUTHENTICATED": {
+      "status": 401,
+      "meaning": "No valid credential: no session, an expired session, or an API key that is unknown or revoked."
+    },
+    "UNSUPPORTED_MEDIA_TYPE": {
+      "status": 415,
+      "meaning": "Request bodies must be `application/json`."
+    },
+    "VAULT_ACCOUNT_GONE": {
+      "status": 409,
+      "meaning": "The vault’s account no longer exists on the network."
+    },
+    "WALLET_NOT_ACTIVE": {
+      "status": 409,
+      "meaning": "The vault is read-only, or fails the safety rules now, so it takes no new payments. When a rule fails now, the message names it."
+    },
+    "XDR_INVALID": {
+      "status": 400,
+      "meaning": "Not a transaction for this network."
+    }
+  }
+}

@@ -544,9 +544,13 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
         const by = lastBefore(effects.accounts.get(d), op.index);
         find('danger', `Operation ${op.index + 1} creates account ${d}, but ${by ? `an earlier operation of this transaction (operation ${by.index + 1}) already creates it` : `it already exists on ${network}`}: the transaction will fail. To send XLM to an existing account, use a payment.`);
       }
-      if (op.type === 'accountMerge' && !existsAt(d, op.index)) {
-        const by = lastBefore(effects.accounts.get(d), op.index);
-        find('danger', `Operation ${op.index + 1} closes an account and sends its XLM to ${d}, which ${by ? `this transaction closes first (operation ${by.index + 1})` : `does not exist on ${network}`}: the transaction will fail.`);
+      if (op.type === 'accountMerge') {
+        if (baseOf(op.source) === d) {
+          find('danger', `Operation ${op.index + 1} closes account ${d} into itself, which the network rejects as malformed: the transaction will fail.`);
+        } else if (!existsAt(d, op.index)) {
+          const by = lastBefore(effects.accounts.get(d), op.index);
+          find('danger', `Operation ${op.index + 1} closes an account and sends its XLM to ${d}, which ${by ? `this transaction closes first (operation ${by.index + 1})` : `does not exist on ${network}`}: the transaction will fail.`);
+        }
       }
     }
 

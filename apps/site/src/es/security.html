@@ -1,0 +1,296 @@
+<!doctype html>
+<!-- Spanish translation of src/security.html (English fingerprint 4f734028316d3e18). Same structure as the English page, other words: the build compares the two (translations.ts) and fails when the English page changes until this page says the same again and records the new fingerprint. Every statement must stay as true, and exactly as strong, as the English one. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{{CSP}}
+<title>Seguridad · {{BRAND}}</title>
+<meta name="description" content="Lo que {{BRAND}} no puede hacer con tus fondos, qué pasa cuando algo sale mal, los límites que conocemos, la evidencia en testnet, cómo reportar una vulnerabilidad y nuestra nota de privacidad. Vista previa en testnet.">
+<link rel="canonical" href="{{SITE_URL}}es/security.html">
+{{ALTERNATES}}
+<meta name="theme-color" content="#070a12">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{SITE_URL}}es/security.html">
+<meta property="og:site_name" content="{{BRAND}}">
+<meta property="og:locale" content="es_LA">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="Seguridad · {{BRAND}}">
+<meta property="og:description" content="Lo que no podemos hacer con tus fondos, qué pasa cuando algo sale mal y los límites que conocemos. Vista previa en testnet.">
+<meta property="og:image" content="{{SITE_URL}}og-es.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{BRAND}}: Decidir juntos. Firmar por separado. Pagos en Stellar controlados por el equipo. Vista previa en testnet.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="{{BRAND}}: Decidir juntos. Firmar por separado. Pagos en Stellar controlados por el equipo. Vista previa en testnet.">
+<link rel="icon" href="{{ROOT}}favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="{{ROOT}}favicon.png" type="image/png">
+<link rel="preload" href="{{ROOT}}fonts/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ROOT}}fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+{{STYLES}}
+{{SECURITY_STYLES}}
+{{SCRIPT}}
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<!-- Every statement on this page must stay true of the code; it was checked against the code on
+     2026-11-02. When the code changes, update this page and its date. -->
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="{{BRAND_LABEL}}, inicio">{{MARK}}{{BRAND_LOCKUP}}</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu nav-cta" aria-label="Abrir menú">{{icon:menu:i-open}}{{icon:x:i-close}}</button>
+    <nav class="nav-links" id="nav-menu" aria-label="Principal">
+      <a href="./#product">Producto</a>
+      <a href="../explain/" hreflang="en">Explainer</a>
+      <a href="./#architecture">Arquitectura</a>
+      <a href="./#developers">Desarrolladores</a>
+      <a href="security.html" aria-current="page">Seguridad</a>
+      <a href="./#faq">Preguntas</a>
+      <a class="lang-link" href="../security.html" hreflang="en" lang="en">{{icon:languages}}English</a>
+    </nav>
+    <div class="nav-actions" id="nav-cta">
+      <a class="btn btn-sm" href="{{CONTACT_HREF}}?subject=Piloto%20en%20testnet&amp;body=Empresa%3A%0D%0AQu%C3%A9%20pagan%20en%20Stellar%20(activos%2C%20pagos%20al%20mes)%3A%0D%0AQui%C3%A9n%20prepara%20y%20qui%C3%A9n%20aprueba%20hoy%3A%0D%0AHerramientas%20que%20usan%20hoy%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}" aria-label="Hablemos de un piloto en testnet">Hablemos<span class="nav-long">&nbsp;de un piloto en testnet</span></a>
+      <a class="btn btn-sm btn-signal" href="{{DEMO_URL}}" hreflang="en">Abrir demo {{icon:arrow-up-right}}</a>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="sec">
+  <!-- ======================= INTRO ======================= -->
+  <section class="sec-hero" aria-labelledby="sec-title">
+    <div class="wrap">
+      <span class="status-chip"><i aria-hidden="true"></i>Vista previa en testnet · aún sin revisión de seguridad</span>
+      <h1 id="sec-title">Seguridad. <span>Lo que se cumple hoy y lo que todavía no.</span></h1>
+      <p class="lede">Lo que {{BRAND}} no puede hacer con tu dinero, qué pasa cuando algo sale mal y los límites que conocemos. Cada línea describe el código como es hoy, no como lo tenemos planeado.</p>
+      <p class="sec-meta">Contrastado con el código el <time datetime="2026-11-02">2 de noviembre de 2026</time>. {{BRAND}} es una vista previa en testnet sin fondos reales, y el servicio alojado para pilotos aún no está en marcha: la <a class="ln" href="{{DEMO_URL}}" hreflang="en">demo en el navegador</a> (en inglés) es donde puedes probar todo el flujo.</p>
+      <nav class="sec-toc" aria-label="En esta página">
+        <ol>
+          <li><a href="#cannot"><b>01</b>Lo que no podemos hacer</a></li>
+          <li><a href="#what-if"><b>02</b>Qué pasa si…</a></li>
+          <li><a href="#limits"><b>03</b>Límites conocidos</a></li>
+          <li><a href="#tested"><b>04</b>Probado en testnet</a></li>
+          <li><a href="#disclosure"><b>05</b>Reportar una vulnerabilidad</a></li>
+          <li><a href="#privacy"><b>06</b>Privacidad</a></li>
+        </ol>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ======================= 01 GUARANTEES ======================= -->
+  <section class="block" id="cannot" aria-labelledby="cannot-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>01</b> · Garantías</span>
+        <h2 id="cannot-title">Lo que no podemos hacer.</h2>
+        <p>Hoy se cumplen tres garantías. Cada una indica cómo se cumple: <b>por diseño</b> significa que no existe código que pueda hacerlo; <b>probada</b> significa que una prueba automática lo verifica.</p>
+      </div>
+      <div class="sec-cards">
+        <article class="sec-card">
+          <header><code>T1</code><span class="sec-tag design">Por diseño</span></header>
+          <h3>No podemos mover tus fondos.</h3>
+          <p>El servidor de {{BRAND}} no guarda ninguna clave de firma. Solo maneja claves públicas y las firmas que envían tus aprobadores, y cada bóveda paga sus propias comisiones de red, así que tampoco hay una clave para pagar comisiones.</p>
+          <p>La clave temporal que crea una bóveda nueva la genera la página de firma en tu navegador. Firma una sola vez, la misma transacción la desactiva en la red y la página la descarta.</p>
+          <p class="sec-how">Nuestras reglas incluyen una, C8, que rechaza cualquier clave nuestra como firmante de una bóveda. Todavía no está conectada a una lista de nuestras claves, porque hoy no hay ninguna que listar. La demo en el navegador es una simulación: crea las claves de tus compañeros de equipo dentro de tu propio navegador.</p>
+        </article>
+        <article class="sec-card">
+          <header><code>T2</code><span class="sec-tag tested">Probada</span></header>
+          <h3>Vulnerar nuestro software no basta.</h3>
+          <p>Una bóveda solo puede hacer pagos a través de {{BRAND}} si las claves que viven dentro de nuestro software, como las claves en la app de nuestra página de firma, pesan juntas menos que su umbral más bajo (regla C3). Así, todo pago necesita además una clave fuera de nuestro software, como una en tu propia billetera.</p>
+          <p class="sec-how">C3 tiene pruebas de propiedades: cada ejecución genera 3000 configuraciones de bóveda al azar y, para cada configuración que las reglas aceptan, una búsqueda de fuerza bruta sobre cada grupo de firmantes confirma que las claves en la app nunca alcanzan un umbral por sí solas. La regla cuenta las claves según el tipo de dispositivo anotado al registrar cada una (ver <a class="ln" href="#limits">Límites conocidos</a>).</p>
+        </article>
+        <article class="sec-card">
+          <header><code>T3</code><span class="sec-tag design">Por diseño</span></header>
+          <h3>Iniciar sesión no es firmar.</h3>
+          <p>Un enlace de inicio de sesión enviado por correo te da una sesión en la consola. Un enlace de firma desde la consola abre un solo pago en la página de firma durante 15 minutos. Ninguno de los dos puede producir una firma.</p>
+          <p class="sec-how">Ningún camino del código convierte un inicio de sesión en una firma. El servidor acepta una firma solo si se verifica contra la transacción y viene de una clave registrada a nombre de la persona que la envió.</p>
+        </article>
+      </div>
+      <p class="sec-t4"><code>T4</code><span>La IA solo propone. Hoy no hay IA en {{BRAND}}, así que esta regla todavía no tiene nada que hacer cumplir.</span></p>
+    </div>
+  </section>
+
+  <!-- ======================= 02 WHAT HAPPENS IF ======================= -->
+  <section class="block" id="what-if" aria-labelledby="whatif-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>02</b> · Casos de falla</span>
+        <h2 id="whatif-title">Qué pasa si…</h2>
+        <p>Cinco cosas que podrían salir mal, y lo que cada una permitiría y no permitiría.</p>
+      </div>
+      <div class="sec-wi-list">
+        <article class="sec-wi">
+          <h3>{{icon:server}}Nuestro servidor está comprometido</h3>
+          <dl>
+            <div><dt class="risk">En riesgo</dt><dd>Un atacante podría ver los datos de tu equipo en la consola (nombres, direcciones de correo, bóvedas y pagos), mostrar información falsa ahí, iniciar sesión como cualquier persona, retener pagos, proponer pagos que nadie pidió y reescribir nuestra base de datos, incluido el registro de auditoría. Mientras se configura una bóveda nueva, también podría poner una clave propia en lugar de la de un compañero de equipo: la página de firma lista cada firmante que agrega la configuración, con su código de clave, así que antes de firmar verifica con su dueño cada código y el tipo de clave, y el rol de cada firmante. Esa conversación también detecta un rol o un tipo de dispositivo mal indicado. El servidor también podría elegir umbrales más débiles que aun así cumplan las reglas de seguridad: la página de firma verifica esas reglas en tu dispositivo, pero una configuración así puede pasar esa verificación de todos modos.</dd></div>
+            <div><dt class="safe">Protegido</dt><dd>Un atacante no puede mover fondos de una bóveda que ya está configurada ni aprobar nada: el servidor no guarda ninguna clave de firma, e iniciar sesión no puede producir una firma. Los aprobadores firman en una página de firma separada que decodifica los bytes de la transacción en su propio dispositivo, así que ven el destino y el monto reales de un pago antes de aprobarlo.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:monitor-smartphone}}Nuestra página de firma está comprometida</h3>
+          <dl>
+            <div><dt class="risk">En riesgo</dt><dd>El código que se sirve desde la página de firma puede firmar con las claves en la app guardadas ahí: el navegador le impide copiar esas claves, no usarlas. También podría mostrarte algo distinto de lo que firma.</dd></div>
+            <div><dt class="safe">Protegido</dt><dd>Esas claves no pueden alcanzar ningún umbral, aunque nuestro servidor también esté comprometido: la regla C3 mantiene las claves en la app de una bóveda por debajo de su umbral más bajo. Un pago sigue necesitando una clave fuera de nuestro software, como una en tu propia billetera, así que revisa el pago en la propia ventana de esa billetera antes de aprobarlo.</dd></div>
+            <div><dt>Límite</dt><dd>El script de la página está fijado con un hash de integridad, pero ese hash lo sirve el mismo host, así que no ayuda si ese host está comprometido. Y C3 confía en el tipo de dispositivo de cada clave tal como se anotó al registrarla.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:radio-tower}}Un proveedor RPC miente</h3>
+          <dl>
+            <div><dt>Hoy</dt><dd>Leemos los firmantes, los umbrales y el número de secuencia de cada bóveda desde proveedores RPC de Stellar. Con dos o más configurados, todas esas lecturas deben coincidir o, tras un reintento, el pago se detiene. La configuración por defecto tiene un solo proveedor, consultado dos veces, lo que no permite detectar a un proveedor que miente.</dd></div>
+            <div><dt class="risk">En riesgo</dt><dd>Un proveedor que miente podría hacernos mostrar un estado equivocado de la bóveda, aceptar una bóveda cuyos firmantes reales rompen las reglas, informar un resultado equivocado o enviar una transacción que luego la red rechaza, lo que aun así puede costar su comisión y su número de secuencia.</dd></div>
+            <div><dt class="safe">Protegido</dt><dd>No puede mover fondos ni falsificar una aprobación: la red Stellar verifica cada transacción contra los firmantes y umbrales reales de la bóveda, no contra lo que nos dijo un proveedor.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:smartphone}}Se pierde el dispositivo de un compañero de equipo</h3>
+          <dl>
+            <div><dt class="safe">Protegido</dt><dd>Quien tenga el dispositivo no puede pagar solo con él: las claves de una persona nunca alcanzan un umbral por sí solas (regla C2).</dd></div>
+            <div><dt>Lo que debes hacer</dt><dd>Quita la clave perdida de la bóveda: si se pierde una sola clave, cualquiera que sea, sigue quedando peso suficiente para cambiar los firmantes (regla C1). La consola todavía no arma cambios de firmantes, así que hoy harías ese cambio con una herramienta estándar de Stellar, como Stellar Lab, firmado por suficientes de tus otros firmantes.</dd></div>
+            <div><dt>Límite</dt><dd>Una sesión de la consola en ese dispositivo no puede firmar, pero sigue siendo válida hasta por 12 horas, y hoy no se puede cerrar desde otro dispositivo.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:unplug}}Desaparecemos</h3>
+          <dl>
+            <div><dt class="safe">Sigue funcionando</dt><dd>Tus bóvedas son cuentas multifirma estándar de Stellar, sin ningún firmante nuestro, así que la red sigue haciendo cumplir tus reglas sin nosotros. Las claves en tus propias billeteras siguen funcionando con cualquier herramienta de Stellar que pueda reunir firmas para una cuenta multifirma.</dd></div>
+            <div><dt class="risk">Deja de funcionar</dt><dd>Las claves en la app no se pueden exportar, así que dejan de funcionar cuando desaparece nuestra página de firma. La regla C11 exige que las claves fuera de nuestro software alcancen sin ellas el umbral para cambiar firmantes, así que puedes seguir pagando y reemplazarlas.</dd></div>
+            <div><dt>Todavía no</dt><dd>No hemos publicado una guía paso a paso para salir, y la consola todavía no puede descargar tus registros de aprobación. Los pagos en sí quedan en el ledger público de Stellar.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 03 KNOWN LIMITS ======================= -->
+  <section class="block" id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>03</b> · Límites</span>
+        <h2 id="limits-title">Límites conocidos.</h2>
+        <p>Lo que aún no hemos hecho, dicho antes de que tengas que descubrirlo.</p>
+      </div>
+      <ul class="sec-limits">
+        <li><h3>Aún sin revisión independiente</h3><p>Nadie fuera del proyecto ha revisado el código ni su seguridad.</p></li>
+        <li><h3>Solo testnet</h3><p>El servidor se niega a funcionar en cualquier red que no sea la red de pruebas de Stellar. El paso a mainnet queda a la espera de una revisión de seguridad independiente. No hay fondos reales de por medio.</p></li>
+        <li><h3>Probado solo en Chromium</h3><p>La prueba de punta a punta de la demo corre en Chromium, y las claves en la app se verificaron en un navegador basado en Chromium el <time datetime="2026-10-10">10 de octubre de 2026</time>, con una cadena simulada. Safari, Firefox y los navegadores móviles no están probados.</p></li>
+        <li><h3>Aún sin Ledger</h3><p>Los aprobadores pueden firmar con una clave en la app, con Freighter o copiando y pegando desde otra billetera. Las pruebas con billeteras reales están pendientes, y Ledger está en la hoja de ruta.</p></li>
+        <li><h3>Un solo proveedor RPC por defecto</h3><p>La configuración por defecto lee la cadena a través de un proveedor, dos veces. La verificación cruzada solo te protege cuando hay dos proveedores independientes configurados.</p></li>
+        <li><h3>El registro de auditoría necesita un hash que guardes tú</h3><p>Cada entrada está encadenada a la anterior por su hash, y el servidor vuelve a verificar la cadena cada vez que se consulta el registro. Aun así, quien controle nuestra base de datos podría reescribir toda la cadena y recalcular cada hash, así que una reescritura solo se nota al compararla con un hash final que hayas guardado fuera de nuestros sistemas. Hoy la consola muestra ese hash solo en forma abreviada.</p></li>
+        <li><h3>Los cambios de firmantes hechos en otra parte se detectan tarde</h3><p>Si los firmantes de una bóveda se cambian fuera de {{BRAND}}, los volvemos a leer desde la red y volvemos a aplicar las reglas de seguridad antes de cada pago nuevo, y rechazamos el pago si no las cumplen. No te avisamos cuando ocurre el cambio; eso llegará con la indexación del historial, que está en la hoja de ruta. Aun así, las firmas se vuelven a verificar con los firmantes actuales de la bóveda antes de cada envío.</p></li>
+        <li><h3>Los tipos de dispositivo se declaran, no se verifican</h3><p>El tipo de cada clave (en la app, en una billetera o en hardware) se anota al registrarla, y no podemos verificarlo. Las reglas C3, C5 y C11 confían en esa anotación y, en una bóveda importada, las claves que nadie registró cuentan como claves de billetera.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================= 04 EVIDENCE ======================= -->
+  <!-- Only results recorded in docs/spikes, with their dates. -->
+  <section class="block" id="tested" aria-labelledby="tested-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>04</b> · Evidencia</span>
+        <h2 id="tested-title">Probado en testnet.</h2>
+        <p>Ejecuciones en la red de pruebas real de Stellar, con cuentas desechables, según consta en nuestras notas internas de pruebas.</p>
+      </div>
+      <ol class="sec-evidence">
+        <li>
+          <time datetime="2026-10-09">9 de octubre de 2026</time>
+          <div>
+            <h3>Carriles de secuencia: 7 de 7 verificaciones según lo esperado</h3>
+            <p>Varios pagos de una misma bóveda pueden tener cada uno un número de secuencia reservado: uno cancelado no bloquea a los demás y, enviados en orden, ninguno invalida a otro. Los carriles siguen apagados por defecto, con un solo pago abierto por bóveda, hasta que pasen las pruebas con hardware y billeteras.</p>
+          </div>
+        </li>
+        <li>
+          <time datetime="2026-10-10">10 de octubre de 2026</time>
+          <div>
+            <h3>Verificación de bóveda de punta a punta: 7 de 7 confirmadas</h3>
+            <ul>
+              <li>Una bóveda de cinco firmantes diseñada por nuestro compilador de reglas se creó en una sola transacción atómica: la propia clave de la cuenta nueva instaló a los firmantes del equipo y se desactivó en el mismo paso.</li>
+              <li>Dos aprobadores pagaron, con exactamente las dos firmas necesarias adjuntas.</li>
+              <li>Nuestro software rechazó un cambio de firmantes firmado solo por los dos aprobadores. Al forzarlo de todos modos, la red lo rechazó (<code>op_bad_auth</code>), pero solo después de cobrar la comisión y gastar el número de secuencia. Por eso rechazamos las transacciones sin firmas suficientes antes de enviarlas.</li>
+              <li>Una sola firma extra innecesaria hizo que la red rechazara un pago que por lo demás era válido (<code>txBadAuthExtra</code>), así que adjuntamos exactamente las firmas necesarias.</li>
+              <li>Un administrador, el respaldo en frío y un aprobador cambiaron juntos los firmantes de la bóveda.</li>
+            </ul>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ======================= 05 DISCLOSURE ======================= -->
+  <section class="block" id="disclosure" aria-labelledby="disclosure-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>05</b> · Divulgación</span>
+        <h2 id="disclosure-title">Reportar una vulnerabilidad.</h2>
+        <p>¿Encontraste algo? Envíalo por correo con el asunto “Seguridad”. Los reportes llegan directo a Jay, un fundador independiente en Chile que construye {{BRAND}}.</p>
+      </div>
+      <div class="sec-report">
+        <div class="sec-report-cta">
+          <a class="btn btn-signal" href="{{CONTACT_HREF}}?subject=Seguridad" data-placeholder="{{CONTACT_PLACEHOLDER}}">{{icon:mail}}Escribir a jay@quorelia.org</a>
+          <p>{{BRAND}} funciona solo en la red de pruebas de Stellar, así que no hay fondos reales en juego. No hay un programa de recompensas por vulnerabilidades (bug bounty).</p>
+          <p>Contacto legible por máquinas: <a class="ln" href="{{ROOT}}.well-known/security.txt">security.txt</a></p>
+        </div>
+        <div>
+          <h3>Incluye, por favor</h3>
+          <ul>
+            <li>Qué encontraste y dónde: la página, la dirección o la solicitud.</li>
+            <li>Los pasos para reproducirlo, con cualquier cuenta o transacción de testnet involucrada.</li>
+            <li>Lo que un atacante podría hacer con eso.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Por favor</h3>
+          <ul>
+            <li>Nunca envíes una clave secreta ni una frase de recuperación. Las direcciones públicas bastan.</li>
+            <li>Prueba con la demo o con tus propias cuentas de testnet, y no accedas a datos de nadie más.</li>
+            <li>Danos la oportunidad de corregir el problema antes de que lo publiques.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 06 PRIVACY ======================= -->
+  <section class="block" id="privacy" aria-labelledby="privacy-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>06</b> · Privacidad</span>
+        <h2 id="privacy-title">Privacidad en este sitio web.</h2>
+        <p>Esta nota cubre este sitio web, incluida la demo. Puedes comprobar tú mismo los primeros cuatro puntos en las herramientas para desarrolladores de tu navegador.</p>
+      </div>
+      <ul class="sec-privacy">
+        <li>{{icon:cookie}}<div><h3>Sin cookies</h3><p>Ninguna página de este sitio crea una cookie.</p></div></li>
+        <li>{{icon:eye-off}}<div><h3>Sin analítica</h3><p>Sin analítica, píxeles de seguimiento ni scripts de terceros.</p></div></li>
+        <li>{{icon:globe}}<div><h3>Nada de otros sitios</h3><p>Cada fuente, imagen y script viene de este sitio, y la política de seguridad de cada página bloquea la carga de cualquier cosa desde otro lugar. Los enlaces a otros sitios no cargan nada hasta que los abres.</p></div></li>
+        <li>{{icon:hard-drive}}<div><h3>Los datos de la demo se quedan en tu navegador</h3><p>La demo guarda su base de datos, sus claves de prueba y tu avance en el almacenamiento de tu navegador, y no nos envía nada de eso. El botón “Start over” (empezar de nuevo) de la demo lo borra. La página de inicio también recuerda, en tu navegador, si pausaste su animación.</p></div></li>
+        <li>{{icon:server}}<div><h3>Registros estándar de solicitudes</h3><p>Nuestro proveedor de hosting, Vercel, guarda registros estándar de solicitudes cuando tu navegador pide una página. No agregamos ningún seguimiento propio. Si nos escribes por correo, vemos tu dirección de correo y tu mensaje.</p></div></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="foot" id="contact">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="./" aria-label="{{BRAND_LABEL}}, inicio">{{MARK}}{{BRAND_LOCKUP}}</a>
+        {{MOTTO}}
+        <p>Un plano de control no custodial para equipos que mueven activos digitales en Stellar. Vista previa en testnet. Desarrollado por Quorelia.</p>
+        {{CONTACT_LINE}}
+      </div>
+      <div><h2>Producto</h2><ul><li><a href="./#product">Pantallas del producto</a></li><li><a href="./#who-for">Para quién</a></li><li><a href="./#pilot">Piloto</a></li><li><a href="./#faq">Preguntas</a></li></ul></div>
+      <div><h2>Confianza</h2><ul><li><a href="security.html" aria-current="page">Seguridad</a></li><li><a href="./#limits">Lo que no podemos hacer</a></li><li><a href="./#architecture">Arquitectura</a></li><li><a href="./#team">Quién lo construye</a></li></ul></div>
+      <div><h2>Desarrolladores</h2><ul><li><a href="./#developers">Vista previa de la API</a></li><li><a href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer</a></li><li><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contactar al equipo</a></li></ul></div>
+      <div><h2>Demo</h2><ul><li><a href="{{DEMO_URL}}" hreflang="en">Abrir la demo</a></li><li><a href="{{HOW_URL}}" hreflang="en">Cómo funciona la demo</a></li><li><a href="{{STELLAR_DOCS}}" hreflang="en">Documentación de Stellar</a></li></ul></div>
+    </div>
+    <div class="foot-base">
+      <span>{{BRAND}}{{BY_LINE}} · vista previa en testnet, sin fondos reales.</span>
+      <span>Hecho para la red Stellar. Es software independiente, sin afiliación, patrocinio ni respaldo de la Stellar Development Foundation.</span>
+      <p class="foot-privacy"><b>Privacidad</b> Sin cookies, sin analítica, nada cargado desde otros sitios. Nuestro proveedor de hosting guarda registros estándar de las solicitudes. <a class="ln" href="#privacy">Detalles</a></p>
+      <p class="foot-lang">{{icon:languages}}<a href="../security.html" hreflang="en" lang="en">English</a></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

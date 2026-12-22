@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{{CSP}}
+<title>Security · {{BRAND}}</title>
+<meta name="description" content="What {{BRAND}} cannot do with your funds, what happens when something goes wrong, the limits we know about, testnet evidence, how to report a vulnerability, and our privacy note. Testnet preview.">
+<link rel="canonical" href="{{SITE_URL}}security.html">
+{{ALTERNATES}}
+<meta name="theme-color" content="#070a12">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{SITE_URL}}security.html">
+<meta property="og:site_name" content="{{BRAND}}">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_LA">
+<meta property="og:title" content="Security · {{BRAND}}">
+<meta property="og:description" content="What we cannot do with your funds, what happens when something goes wrong, and the limits we know about. Testnet preview.">
+<meta property="og:image" content="{{SITE_URL}}og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{BRAND}}: Decide together. Sign apart. Team-controlled payments on Stellar. Testnet preview.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image:alt" content="{{BRAND}}: Decide together. Sign apart. Team-controlled payments on Stellar. Testnet preview.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="favicon.png" type="image/png">
+<link rel="preload" href="fonts/sora-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+{{STYLES}}
+{{SECURITY_STYLES}}
+{{SCRIPT}}
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- Every statement on this page must stay true of the code; it was checked against the code on
+     2026-11-02. When the code changes, update this page and its date. -->
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="{{BRAND_LABEL}}, home">{{MARK}}{{BRAND_LOCKUP}}</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-menu nav-cta" aria-label="Open menu">{{icon:menu:i-open}}{{icon:x:i-close}}</button>
+    <nav class="nav-links" id="nav-menu" aria-label="Primary">
+      <a href="./#product">Product</a>
+      <a href="explain/">Explainer</a>
+      <a href="./#architecture">Architecture</a>
+      <a href="./#developers">Developers</a>
+      <a href="security.html" aria-current="page">Security</a>
+      <a href="./#faq">FAQ</a>
+      <a class="lang-link" href="es/security.html" hreflang="es" lang="es">{{icon:languages}}Español</a>
+    </nav>
+    <div class="nav-actions" id="nav-cta">
+      <a class="btn btn-sm" href="{{CONTACT_HREF}}?subject=Testnet%20pilot&amp;body=Company%3A%0D%0AWhat%20you%20pay%20on%20Stellar%20(assets%2C%20payouts%20a%20month)%3A%0D%0AWho%20prepares%20and%20who%20approves%20today%3A%0D%0ATools%20you%20use%20now%3A%0D%0A" data-placeholder="{{CONTACT_PLACEHOLDER}}" aria-label="Talk to us about a testnet pilot">Talk to us<span class="nav-long">&nbsp;about a testnet pilot</span></a>
+      <a class="btn btn-sm btn-signal" href="{{DEMO_URL}}">Open demo {{icon:arrow-up-right}}</a>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="sec">
+  <!-- ======================= INTRO ======================= -->
+  <section class="sec-hero" aria-labelledby="sec-title">
+    <div class="wrap">
+      <span class="status-chip"><i aria-hidden="true"></i>Testnet preview · no security review yet</span>
+      <h1 id="sec-title">Security. <span>What holds today, and what doesn't yet.</span></h1>
+      <p class="lede">What {{BRAND}} cannot do with your money, what happens when something goes wrong, and the limits we know about. Every line describes the code as it is today, not as we plan it.</p>
+      <p class="sec-meta">Checked against the code on <time datetime="2026-11-02">2 November 2026</time>. {{BRAND}} is a testnet preview with no real funds, and the hosted pilot isn't running yet: the <a class="ln" href="{{DEMO_URL}}">browser demo</a> is where to try the whole flow.</p>
+      <nav class="sec-toc" aria-label="On this page">
+        <ol>
+          <li><a href="#cannot"><b>01</b>What we cannot do</a></li>
+          <li><a href="#what-if"><b>02</b>What happens if…</a></li>
+          <li><a href="#limits"><b>03</b>Known limits</a></li>
+          <li><a href="#tested"><b>04</b>Proven on testnet</a></li>
+          <li><a href="#disclosure"><b>05</b>Report a vulnerability</a></li>
+          <li><a href="#privacy"><b>06</b>Privacy</a></li>
+        </ol>
+      </nav>
+    </div>
+  </section>
+
+  <!-- ======================= 01 GUARANTEES ======================= -->
+  <section class="block" id="cannot" aria-labelledby="cannot-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>01</b> · Guarantees</span>
+        <h2 id="cannot-title">What we cannot do.</h2>
+        <p>Three guarantees hold today. Each is tagged with how it holds: <b>by design</b> means no code exists that could do it; <b>tested</b> means an automated test checks it.</p>
+      </div>
+      <div class="sec-cards">
+        <article class="sec-card">
+          <header><code>T1</code><span class="sec-tag design">By design</span></header>
+          <h3>We can't move your funds.</h3>
+          <p>The {{BRAND}} server holds no signing key at all. It only handles public keys and the signatures your approvers send, and each vault pays its own network fees, so there is no fee key either.</p>
+          <p>The temporary key that creates a new vault is made in your browser by the signing page. It signs once, the same transaction switches it off on the network, and the page discards it.</p>
+          <p class="sec-how">Our rules include one, C8, that refuses any key of ours as a vault signer. It isn't connected to a list of our keys yet, because today there are none to list. The browser demo is a simulation: it creates your teammates' keys inside your own browser.</p>
+        </article>
+        <article class="sec-card">
+          <header><code>T2</code><span class="sec-tag tested">Tested</span></header>
+          <h3>A breach of our software isn't enough.</h3>
+          <p>A vault can make payments through {{BRAND}} only if the keys that live inside our software, such as the in-app keys on our signing page, together weigh less than its lowest threshold (rule C3). So every payment also needs a key outside our software, such as one in your own wallet.</p>
+          <p class="sec-how">C3 is property-tested: each test run generates 3,000 random vault setups, and for every setup the rules accept, a brute-force search of every group of signers confirms that in-app keys alone never reach a threshold. The rule counts keys by the device type recorded when each was registered (see <a class="ln" href="#limits">Known limits</a>).</p>
+        </article>
+        <article class="sec-card">
+          <header><code>T3</code><span class="sec-tag design">By design</span></header>
+          <h3>Signing in is not signing.</h3>
+          <p>An emailed sign-in link gives you a console session. A signing link from the console opens one payment on the signing page for 15 minutes. Neither can produce a signature.</p>
+          <p class="sec-how">No code path turns a login into a signature. The server accepts a signature only if it verifies against the transaction and comes from a key registered to the person who sent it.</p>
+        </article>
+      </div>
+      <p class="sec-t4"><code>T4</code><span>The AI only proposes. There is no AI in {{BRAND}} today, so this rule has nothing to enforce yet.</span></p>
+    </div>
+  </section>
+
+  <!-- ======================= 02 WHAT HAPPENS IF ======================= -->
+  <section class="block" id="what-if" aria-labelledby="whatif-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>02</b> · Failure cases</span>
+        <h2 id="whatif-title">What happens if…</h2>
+        <p>Five things that could go wrong, and what each one would and wouldn't allow.</p>
+      </div>
+      <div class="sec-wi-list">
+        <article class="sec-wi">
+          <h3>{{icon:server}}Our server is compromised</h3>
+          <dl>
+            <div><dt class="risk">At risk</dt><dd>An attacker could see your team's data in the console (names, email addresses, vaults and payments), show false information there, sign in as anyone, hold payments back, propose payments nobody asked for, and rewrite our database, audit log included. While a new vault is being set up, it could also put a key of its own in place of a teammate's: the signing page lists every signer the setup adds with its key code, so check each code and the kind of key with its owner, and each signer's role, before you sign. That call also catches a misstated role or device type. The server could also choose weaker thresholds that still keep the safety rules: the signing page checks those rules on your device, but such a setup can still pass.</dd></div>
+            <div><dt class="safe">Protected</dt><dd>They can't move funds from a vault that is already set up, or approve anything: the server holds no signing key, and signing in can't produce a signature. Approvers sign on a separate signing page that decodes the transaction bytes on their own device, so they see a payment's real destination and amount before approving.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:monitor-smartphone}}Our signing page is compromised</h3>
+          <dl>
+            <div><dt class="risk">At risk</dt><dd>Code served from the signing page can sign with the in-app keys stored there: the browser stops it from copying those keys, not from using them. It could also show you something other than what it signs.</dd></div>
+            <div><dt class="safe">Protected</dt><dd>Those keys can't reach any threshold, even with our server compromised too: rule C3 keeps a vault's in-app keys below its lowest threshold. A payment still needs a key outside our software, such as one in your own wallet, so check the payment in that wallet's own window before you approve it.</dd></div>
+            <div><dt>Limit</dt><dd>The page's script is pinned by an integrity hash, but the hash is served by the same host, so it can't help if that host is compromised. And C3 trusts each key's device type as recorded when the key was registered.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:radio-tower}}An RPC provider lies</h3>
+          <dl>
+            <div><dt>Today</dt><dd>We read each vault's signers, thresholds and sequence number from Stellar RPC providers. With two or more configured, every such read must agree, or after one retry the payment stops. The default setup has one provider, queried twice, which can't catch a provider that lies.</dd></div>
+            <div><dt class="risk">At risk</dt><dd>A lying provider could make us show the wrong vault state, accept a vault whose real signers break the rules, report a wrong result, or submit a transaction the network then rejects, which can still cost its fee and sequence number.</dd></div>
+            <div><dt class="safe">Protected</dt><dd>It can't move funds or forge an approval: the Stellar network checks every transaction against the vault's real signers and thresholds, not against what a provider told us.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:smartphone}}A teammate's device is lost</h3>
+          <dl>
+            <div><dt class="safe">Protected</dt><dd>Whoever has the device can't pay with it alone: one person's keys never reach a threshold on their own (rule C2).</dd></div>
+            <div><dt>Your move</dt><dd>Remove the lost key from the vault: losing any one key still leaves enough weight to change signers (rule C1). The console doesn't build signer changes yet, so today you'd make that change with a standard Stellar tool such as Stellar Lab, signed by enough of your other signers.</dd></div>
+            <div><dt>Limit</dt><dd>A console session on that device can't sign, but it stays valid for up to 12 hours, and today it can't be ended from another device.</dd></div>
+          </dl>
+        </article>
+        <article class="sec-wi">
+          <h3>{{icon:unplug}}We disappear</h3>
+          <dl>
+            <div><dt class="safe">Still works</dt><dd>Your vaults are standard Stellar multisig accounts with no signer of ours, so the network keeps enforcing your rules without us. Keys in your own wallets keep working with any Stellar tool that can collect signatures for a multisig account.</dd></div>
+            <div><dt class="risk">Stops working</dt><dd>In-app keys can't be exported, so they stop working when our signing page goes. Rule C11 requires the keys outside our software to reach the signer-change threshold without them, so you can still pay and replace them.</dd></div>
+            <div><dt>Not yet</dt><dd>We haven't published a step-by-step exit guide, and the console can't download your approval records yet. The payments themselves stay on the public Stellar ledger.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 03 KNOWN LIMITS ======================= -->
+  <section class="block" id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>03</b> · Limits</span>
+        <h2 id="limits-title">Known limits.</h2>
+        <p>What we haven't done yet, stated before you have to find it.</p>
+      </div>
+      <ul class="sec-limits">
+        <li><h3>No independent review yet</h3><p>Nobody outside the project has reviewed the code or its security.</p></li>
+        <li><h3>Testnet only</h3><p>The server refuses to run on any network but Stellar's test network. Mainnet waits for an independent security review. No real funds are involved.</p></li>
+        <li><h3>Tested in Chromium only</h3><p>The demo's end-to-end test runs in Chromium, and in-app keys were checked in a Chromium-based browser on <time datetime="2026-10-10">10 October 2026</time>, against a simulated chain. Safari, Firefox and mobile browsers are untested.</p></li>
+        <li><h3>No Ledger yet</h3><p>Approvers can sign with an in-app key, with Freighter, or by copy and paste from another wallet. Testing with real wallets is pending, and Ledger is on the roadmap.</p></li>
+        <li><h3>One RPC provider by default</h3><p>The default setup reads the chain through one provider, twice. The cross-check only protects you once two independent providers are configured.</p></li>
+        <li><h3>The audit log needs a hash you keep</h3><p>Each record is chained to the one before by its hash, and the server re-checks the chain whenever the log is viewed. Whoever controls our database could still rewrite the whole chain and recompute every hash, so a rewrite only shows against a head hash you kept outside our systems. The console shows that hash only in shortened form today.</p></li>
+        <li><h3>Signer changes made elsewhere are caught late</h3><p>If a vault's signers are changed outside {{BRAND}}, we re-read them from the network and re-run the safety rules before every new payment, and refuse the payment if they fail. We don't alert you when the change happens; that comes with history indexing, which is on the roadmap. Signatures are still re-checked against the vault's live signers before every submission.</p></li>
+        <li><h3>Device types are declared, not verified</h3><p>Whether a key is in-app, in a wallet or on hardware is recorded when the key is registered, and we can't verify it. Rules C3, C5 and C11 trust that record, and keys on an imported vault that nobody registered count as wallet keys.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ======================= 04 EVIDENCE ======================= -->
+  <!-- Only results recorded in docs/spikes, with their dates. -->
+  <section class="block" id="tested" aria-labelledby="tested-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>04</b> · Evidence</span>
+        <h2 id="tested-title">Proven on testnet.</h2>
+        <p>Runs against the live Stellar test network with throwaway accounts, as recorded in our internal test notes.</p>
+      </div>
+      <ol class="sec-evidence">
+        <li>
+          <time datetime="2026-10-09">9 October 2026</time>
+          <div>
+            <h3>Sequence lanes: 7 of 7 checks as expected</h3>
+            <p>Several payments on one vault can each hold a reserved sequence number: a cancelled one doesn't block the rest, and submitted in order, none invalidates another. Lanes stay off by default, one open payment per vault, until hardware and wallet tests pass.</p>
+          </div>
+        </li>
+        <li>
+          <time datetime="2026-10-10">10 October 2026</time>
+          <div>
+            <h3>End-to-end vault check: 7 of 7 confirmed</h3>
+            <ul>
+              <li>A five-signer vault designed by our rules compiler was created in one atomic transaction: the new account's own key installed the team's signers and switched itself off in the same step.</li>
+              <li>Two approvers paid, with exactly the two signatures needed attached.</li>
+              <li>A signer change signed only by the two approvers was refused by our software. Forced through anyway, the network rejected it (<code>op_bad_auth</code>), but only after charging the fee and using up the sequence number. That is why we refuse under-signed transactions before submitting them.</li>
+              <li>One unneeded extra signature made the network reject an otherwise valid payment (<code>txBadAuthExtra</code>), so we attach exactly the signatures needed.</li>
+              <li>An admin, the cold backup and one approver changed the vault's signers together.</li>
+            </ul>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ======================= 05 DISCLOSURE ======================= -->
+  <section class="block" id="disclosure" aria-labelledby="disclosure-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>05</b> · Disclosure</span>
+        <h2 id="disclosure-title">Report a vulnerability.</h2>
+        <p>Found something? Email it with the subject “Security”. Reports go straight to Jay, an independent founder in Chile who builds {{BRAND}}.</p>
+      </div>
+      <div class="sec-report">
+        <div class="sec-report-cta">
+          <a class="btn btn-signal" href="{{CONTACT_HREF}}?subject=Security" data-placeholder="{{CONTACT_PLACEHOLDER}}">{{icon:mail}}Email jay@quorelia.org</a>
+          <p>{{BRAND}} runs only on Stellar's test network, so no real funds are at stake. There is no bug bounty.</p>
+          <p>Machine-readable contact: <a class="ln" href=".well-known/security.txt">security.txt</a></p>
+        </div>
+        <div>
+          <h3>Please include</h3>
+          <ul>
+            <li>What you found, and where: the page, address or request.</li>
+            <li>Steps to reproduce it, with any testnet account or transaction involved.</li>
+            <li>What an attacker could do with it.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Please</h3>
+          <ul>
+            <li>Never send a secret key or recovery phrase. Public addresses are enough.</li>
+            <li>Test with the demo or your own testnet accounts, and don't access anyone else's data.</li>
+            <li>Give us a chance to fix the issue before you publish it.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 06 PRIVACY ======================= -->
+  <section class="block" id="privacy" aria-labelledby="privacy-title">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow"><b>06</b> · Privacy</span>
+        <h2 id="privacy-title">Privacy on this website.</h2>
+        <p>This note covers this website, the demo included. You can check the first four points yourself in your browser's developer tools.</p>
+      </div>
+      <ul class="sec-privacy">
+        <li>{{icon:cookie}}<div><h3>No cookies</h3><p>No page on this site sets a cookie.</p></div></li>
+        <li>{{icon:eye-off}}<div><h3>No analytics</h3><p>No analytics, tracking pixels or third-party scripts.</p></div></li>
+        <li>{{icon:globe}}<div><h3>Nothing from other sites</h3><p>Every font, image and script comes from this site, and each page's security policy blocks loading anything from elsewhere. Links to other sites load nothing until you follow them.</p></div></li>
+        <li>{{icon:hard-drive}}<div><h3>Demo data stays in your browser</h3><p>The demo keeps its database, its test keys and your progress in your browser's storage, and sends none of it to us. “Start over” in the demo deletes it. The homepage also remembers, in your browser, whether you paused its animation.</p></div></li>
+        <li>{{icon:server}}<div><h3>Standard request logs</h3><p>Our host, Vercel, keeps standard request logs when your browser fetches a page. We add no tracking of our own. If you email us, we see your address and your message.</p></div></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="foot" id="contact">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="./" aria-label="{{BRAND_LABEL}}, home">{{MARK}}{{BRAND_LOCKUP}}</a>
+        {{MOTTO}}
+        <p>A non-custodial control plane for teams moving digital assets on Stellar. Testnet preview. Developed by Quorelia.</p>
+        {{CONTACT_LINE}}
+      </div>
+      <div><h2>Product</h2><ul><li><a href="./#product">Product screens</a></li><li><a href="./#who-for">Who it's for</a></li><li><a href="./#pilot">Pilot</a></li><li><a href="./#faq">FAQ</a></li></ul></div>
+      <div><h2>Trust</h2><ul><li><a href="security.html" aria-current="page">Security</a></li><li><a href="./#limits">What we can't do</a></li><li><a href="./#architecture">Architecture</a></li><li><a href="./#team">Who's building this</a></li></ul></div>
+      <div><h2>Developers</h2><ul><li><a href="./#developers">API preview</a></li><li><a href="{{EXPLAINER_URL}}">Transaction Explainer</a></li><li><a href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contact the team</a></li></ul></div>
+      <div><h2>Demo</h2><ul><li><a href="{{DEMO_URL}}">Open the demo</a></li><li><a href="{{HOW_URL}}">How the demo works</a></li><li><a href="{{STELLAR_DOCS}}">Stellar docs</a></li></ul></div>
+    </div>
+    <div class="foot-base">
+      <span>{{BRAND}}{{BY_LINE}} · testnet preview, no real funds.</span>
+      <span>Built for the Stellar network. This is independent software, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.</span>
+      <p class="foot-privacy"><b>Privacy</b> No cookies, no analytics, nothing loaded from other sites. Our host keeps standard request logs. <a class="ln" href="#privacy">Details</a></p>
+      <p class="foot-lang">{{icon:languages}}<a href="es/security.html" hreflang="es" lang="es">Español</a></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

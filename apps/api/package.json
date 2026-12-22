@@ -1,0 +1,29 @@
+{
+  "name": "@stellaros/api",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "start:prod": "tsx src/server.ts",
+    "demo": "npm run build -w @stellaros/console && tsx src/demo.ts",
+    "demo-testnet": "tsx src/demo-testnet.ts",
+    "docs:api": "tsx scripts/docs.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "@stellaros/audit": "0.1.0",
+    "@stellaros/chain-stellar": "0.0.0",
+    "@stellaros/db": "0.0.0",
+    "@stellaros/explainer": "0.1.0",
+    "@stellaros/kernel": "0.0.0",
+    "@stellaros/money": "0.0.0",
+    "@stellaros/policy": "0.0.0",
+    "fastify": "5.12.8",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@stellaros/sdk": "0.1.0"
+  }
+}

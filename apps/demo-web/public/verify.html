@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{{CSP}}
+<meta name="description" content="Check a Treasury Console audit export yourself: this page recomputes the hash chain in your browser and sends nothing anywhere.">
+<title>Audit Log Verifier</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="theme.css">
+<style>
+  body { background: transparent; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; }
+  .wrap { max-width: 860px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  h1, h2 { font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; margin: 0; }
+  h1 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.08; }
+  h2 { font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; display: flex; gap: 10px; align-items: baseline; }
+  p { margin: 0; }
+  .intro { display: grid; gap: 16px; padding-block: 56px 32px; }
+  .lede { font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 64ch; }
+  .lede strong { color: var(--ink); font-weight: 500; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; display: grid; gap: 14px; margin-bottom: 16px; min-width: 0; }
+  .card > p { color: var(--muted); font-size: 14.5px; max-width: 70ch; }
+  .card > p b { color: var(--ink); font-weight: 500; }
+  .n { font: 500 11px/1 var(--mono); color: var(--accent); letter-spacing: 0.1em; }
+
+  .file-label { display: grid; gap: 8px; font-size: 14px; }
+  input[type="file"] { font: 400 13px/1.4 var(--body); color: var(--muted); max-width: 100%; }
+  input[type="file"]::file-selector-button { font: 600 14px/1 var(--body); padding: 10px 16px; margin-right: 12px; border-radius: var(--r); border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  input[type="file"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r); }
+  .error { color: var(--danger); font-size: 14px; }
+  .error:empty, .note-line:empty, .kept-result:empty { display: none; }
+
+  .banner { padding: 10px 12px; border-radius: var(--r); font-weight: 500; font-size: 14px; border: 1px solid transparent; }
+  .banner.ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+  .banner.stop { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+  .banner.caution { background: var(--caution-bg); color: var(--caution); border-color: var(--caution); }
+  .result { display: grid; gap: 12px; }
+  .result:empty { display: none; }
+  .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; min-width: 0; }
+  .head-row { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+  .head-row .mono { color: var(--ink); }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .note-line { font-size: 14px; color: var(--ink); border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; }
+  .kept-label { display: grid; gap: 8px; font-size: 14px; }
+  .kept-label input { font: 400 13px/1.4 var(--mono); width: 100%; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .kept-label input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .kept-result { font-size: 14px; padding: 8px 12px; border-radius: var(--r); border: 1px solid var(--line); }
+  .kept-result.good { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
+  .kept-result.bad { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
+  .kept-result.note { color: var(--muted); }
+
+  .limits { padding-block: 24px 8px; display: grid; gap: 14px; }
+  .limits ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14.5px; display: grid; gap: 8px; max-width: 72ch; }
+  .limits li b { color: var(--ink); font-weight: 500; }
+  .formula { font: 500 13.5px/1.6 var(--mono); padding: 12px 16px; border: 1px solid var(--line); border-left: 2px solid var(--accent); border-radius: var(--r); background: var(--panel); overflow-x: auto; white-space: nowrap; }
+  .next { display: flex; gap: 12px; flex-wrap: wrap; padding-block: 20px 8px; }
+
+  footer.site { border-top: 1px solid var(--line); margin-top: 40px; padding-block: 28px 40px; color: var(--muted); font-size: 13px; display: flex; gap: 12px 24px; flex-wrap: wrap; justify-content: space-between; }
+  @media (max-width: 640px) {
+    .intro { padding-block: 36px 24px; }
+    .card { padding: 16px; }
+    .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .facts dd + dt { margin-top: 8px; }
+  }
+</style>
+{{SCRIPT}}
+</head>
+<body>
+
+<header class="sitebar">
+  <a class="mark" href="../">
+    <svg width="24" height="24" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="sos-s" x1="18" y1="14" x2="46" y2="50" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" /><stop offset=".55" stop-color="#F3F6FC" /><stop offset="1" stop-color="#B9A8FF" /></linearGradient><linearGradient id="sos-h" x1="32" y1="10" x2="32" y2="40" gradientUnits="userSpaceOnUse"><stop stop-color="#64BFFF" /><stop offset="1" stop-color="#64BFFF" stop-opacity="0" /></linearGradient><radialGradient id="sos-g" cx="32" cy="46" r="36" gradientUnits="userSpaceOnUse"><stop offset=".86" stop-color="#1E6FE0" stop-opacity="0" /><stop offset=".97" stop-color="#2B8CFF" stop-opacity=".55" /><stop offset="1" stop-color="#64BFFF" stop-opacity="0" /></radialGradient><clipPath id="sos-c"><rect width="64" height="64" rx="14" /></clipPath></defs><g clip-path="url(#sos-c)"><rect width="64" height="64" fill="#070A12" /><circle cx="32" cy="46" r="36" fill="url(#sos-g)" /><circle cx="32" cy="46" r="35" fill="none" stroke="url(#sos-h)" stroke-width="1.6" /><path transform="translate(32 34) scale(.6) translate(-32 -32)" d="M32 6 C33.6 21.5 42.5 30.4 58 32 C42.5 33.6 33.6 42.5 32 58 C30.4 42.5 21.5 33.6 6 32 C21.5 30.4 30.4 21.5 32 6Z" fill="url(#sos-s)" /></g><rect x=".75" y=".75" width="62.5" height="62.5" rx="13.25" fill="none" stroke="#A7B3C6" stroke-opacity=".22" stroke-width="1.5" /></svg>
+    <span class="brand-text"><span>Stellar<b>OS</b></span><small>Treasury Console</small></span>
+  </a>
+  <span class="ver">Test version</span>
+  <nav class="sitenav" aria-label="Site">
+    <a href="./">Demo</a>
+    <a href="architecture.html">How it works</a>
+    <a href="../">Overview</a>
+    <a href="mailto:jay@quorelia.org">Contact</a>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="intro">
+    <span class="label">Audit log verifier</span>
+    <h1>Check the audit log yourself</h1>
+    <p class="lede">Treasury Console writes every change to a hash-chained log. Load an audit export and this page recomputes every hash in your browser, with the same verification code our server runs. <strong>Your file stays on this device: the page reads it locally, and its security policy doesn't let it open any network connection.</strong></p>
+  </div>
+
+  <section class="card" aria-labelledby="load-title">
+    <h2 id="load-title"><span class="n">01</span>Load an export</h2>
+    <p>In the <a href="./">demo</a>, finish the story and, as <b>Cy</b> (the owner), click <b>Download the audit export</b>. Then choose that file here.</p>
+    <label class="file-label">Audit export (JSON)<input type="file" id="file" accept=".json,application/json"></label>
+    <p class="error" id="load-error" role="alert"></p>
+    <div class="result" id="result" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="tamper-title">
+    <h2 id="tamper-title"><span class="n">02</span>Try to change the past</h2>
+    <p>Edit one record in this page's memory and verify again. Your file is not touched.</p>
+    <div class="row">
+      <button type="button" id="change" disabled>Change one record</button>
+      <button type="button" id="rewrite" disabled>Recompute every hash after it</button>
+      <button type="button" id="restore" class="ghost" disabled>Restore the original</button>
+    </div>
+    <p class="note-line" id="change-note" aria-live="polite"></p>
+  </section>
+
+  <section class="card" aria-labelledby="kept-title">
+    <h2 id="kept-title"><span class="n">03</span>Compare with a head hash you kept</h2>
+    <p>A chain that verifies shows only that its records agree with each other. Whoever controls the database could edit a record and recompute every hash after it, as the second button above does. What gives that away is a head hash you saved earlier, somewhere we can't change it: an honest chain still passes through it.</p>
+    <label class="kept-label">Head hash you kept<input type="text" id="kept" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="64 characters, 0–9 and a–f"></label>
+    <div class="row"><button type="button" id="keep" class="ghost small" disabled>Keep the head of the loaded file</button></div>
+    <p class="kept-result" id="kept-result" aria-live="polite"></p>
+  </section>
+
+  <section class="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">What this shows, and what it doesn't</h2>
+    <ul>
+      <li><b>The log is tamper-evident against a head hash you keep.</b> If any record up to that point is changed, removed or reordered, the chain no longer reaches that hash.</li>
+      <li>A chain that verifies on its own is not proof that nobody rewrote it. Keep the latest head hash outside our systems, for example in your own notes or email. Emailing owners the head hash every day is designed but not built yet.</li>
+      <li>The check is the audit package's <code>verifyChain</code>, the function our server runs, bundled into this page. Records are taken from the file as they are; any verdict stored in the file is ignored.</li>
+      <li>In the demo, the server also runs in your browser, so a demo export holds simulated records only.</li>
+    </ul>
+    <div class="formula">hash<sub>n</sub> = SHA-256( hash<sub>n−1</sub> ‖ canonical_json( record<sub>n</sub> ) )</div>
+    <p class="muted">The first record's previous hash is 64 zeros. canonical_json writes the record's orgId, seq, eventType, subjectRef, actor, payload and at as JSON, with every object's keys sorted.</p>
+    <div class="next">
+      <a class="btn primary" href="./">Back to the demo</a>
+      <a class="btn" href="architecture.html#audit">How the log works</a>
+    </div>
+  </section>
+</main>
+
+<div class="wrap">
+  <footer class="site">
+    <span>StellarOS Treasury Console, developed by Quorelia · test version</span>
+    <span>This is independent software, not affiliated with, sponsored or endorsed by the Stellar Development Foundation.</span>
+  </footer>
+</div>
+</body>
+</html>

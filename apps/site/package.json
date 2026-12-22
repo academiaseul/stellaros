@@ -1,0 +1,26 @@
+{
+  "name": "@stellaros/site",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "Marketing website (static). Links to the public Treasury Console demo; no server, no tracking, no third-party scripts.",
+  "scripts": {
+    "build": "tsx build.ts",
+    "assemble": "tsx assemble.ts",
+    "website": "cd ../explain-web && npm run build:static && cd ../demo-web && npm run build && cd ../site && tsx build.ts && tsx assemble.ts",
+    "start": "npm run website && tsx serve.ts",
+    "capture": "tsx capture.ts",
+    "links": "tsx check-links.ts"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource/newsreader": "5.3.1",
+    "@fontsource/sora": "5.3.0",
+    "esbuild": "0.28.2",
+    "lucide-static": "1.87.0",
+    "playwright-core": "1.65.2",
+    "tsx": "4.23.15"
+  }
+}

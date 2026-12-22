@@ -45,16 +45,20 @@ const expect = (name: string, values: string[]) => {
 };
 expect('default-src', ["'none'"]);
 expect('script-src', ["'self'"]);
+expect('font-src', ["'self'"]);
 // Written out here, not imported: a server added in the code must also be added on purpose in this check.
 expect('connect-src', ['https://rpc.lightsail.network', 'https://soroban-rpc.mainnet.stellar.gateway.fm', 'https://soroban-testnet.stellar.org', 'https://soroban-rpc.testnet.stellar.gateway.fm']);
 expect('frame-ancestors', ["'none'"]);
 expect('base-uri', ["'none'"]);
 expect('form-action', ["'none'"]);
 if (/unsafe-eval|unsafe-hashes/.test(csp)) fail('CSP allows eval');
+// Vercel serves the headers of the repository's root vercel.json (the whole website, Explainer at /explain/): its policy there must be the one built here.
+const rootCsp = (JSON.parse(readFileSync('../../vercel.json', 'utf8')) as typeof cfg).headers.find((h) => h.source === '/explain/(.*)')?.headers.find((h) => h.key === 'Content-Security-Policy')?.value;
+if (rootCsp !== csp) fail(`the root vercel.json's /explain/ Content-Security-Policy differs from the built one: "${rootCsp}"`);
 for (const key of ['X-Content-Type-Options', 'Referrer-Policy']) if (!headers.some((h) => h.key === key)) fail(`header ${key} is missing`);
 
 // 3. No secret keys in anything published.
-for (const name of readdirSync(OUT)) {
+for (const name of readdirSync(OUT).filter((n) => n !== 'fonts')) {
   const text = readFileSync(`${OUT}/${name}`, 'latin1');
   for (const m of text.matchAll(/\bS[A-Z2-7]{55}\b/g)) if (StrKey.isValidEd25519SecretSeed(m[0])) fail(`${OUT}/${name} contains a Stellar secret key`);
 }

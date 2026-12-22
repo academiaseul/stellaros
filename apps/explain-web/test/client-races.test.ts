@@ -3,7 +3,7 @@
  * DOM (just what client.ts touches) and a fetch whose answers the test releases by hand.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Account, Asset, Keypair, Memo, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { CIRCLE_USDC, type Fetch } from '@stellaros/lookup';
 import { oracleServer, type History } from '../../../packages/lookup/test/price-fakes.js';
 
@@ -119,6 +119,37 @@ describe('a late answer for an earlier Explain', () => {
     await explainText(payment);
     expect($('result').hidden).toBe(false);
     expect($('error').hidden).toBe(true);
+  });
+});
+
+describe('text written by whoever built the transaction', () => {
+  // U+202E reverses the reading order of what follows it; U+200B shows as nothing.
+  const RLO = '\u202e';
+  const ZW = '\u200b';
+  const sly = new TransactionBuilder(new Account(kp(1).publicKey(), '100'), { fee: '100', networkPassphrase: Networks.TESTNET, memo: Memo.text(`pay${RLO}x${ZW}`) })
+    .addOperation(Operation.manageData({ name: `k${RLO}y`, value: 'v' }))
+    .addOperation(Operation.setOptions({ homeDomain: `a${ZW}b.example` }))
+    .setTimebounds(0, 1_893_456_000)
+    .build()
+    .toXDR();
+  const hidden = /[\p{Cf}\p{Zl}\p{Zp}]/u;
+  it('is shown with its hidden characters as codes, everywhere on the page', async () => {
+    await explainText(sly);
+    expect($('result').hidden).toBe(false);
+    const env = $('envelope').textContent;
+    expect(env).toContain('text: pay\\u{202e}x\\u{200b}');
+    const ops = $('ops').textContent;
+    expect(ops).toContain('k\\u{202e}y');
+    expect(ops).toContain('a\\u{200b}b.example');
+    for (const id of ['verdict', 'envelope', 'ops', 'warnings', 'thresholds', 'raw']) expect(hidden.test($(id).textContent), id).toBe(false);
+  });
+  it('the raw JSON keeps its line breaks and still parses back to the same text', async () => {
+    await explainText(sly);
+    const raw = $('raw').textContent;
+    expect(raw).toContain('\n  ');
+    expect(raw).toContain('pay\\u202ex\\u200b');
+    const back = JSON.parse(raw) as { envelope: { memo: { value: string } } };
+    expect(back.envelope.memo.value).toBe(`pay${RLO}x${ZW}`);
   });
 });
 

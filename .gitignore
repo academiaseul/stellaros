@@ -6,3 +6,18 @@ coverage/
 .env
 .env.*
 .vercel
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+# local spike state (testnet keypairs are throwaway, but never commit secrets of any kind)
+spikes/.state/
+.claude/settings.local.json
+.data/
+static-dist/
+deploy/
+apps/console/dist/
+apps/signer/dist/
