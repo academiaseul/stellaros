@@ -403,6 +403,7 @@ Never a signing secret. Deleted addresses are included, with only the origin of 
 | `createdBy` | The person who added it. |
 | `createdAt` | When it was added. |
 | `deletedAt` | When it was deleted, or `null`. |
+| `secretRotatedAt` | When its signing secret was last replaced, or `null` if it still has its first one. |
 
 Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`.
 
@@ -449,6 +450,25 @@ Nothing more is sent to it: deliveries still waiting are marked `cancelled`. Onl
 | `deletedAt` | When it was deleted. |
 
 Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 BAD_ORIGIN`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `404 NOT_FOUND`.
+
+<a id="post-v1-orgs-orgId-webhooks-id-rotate-secret"></a>
+
+#### `POST /v1/orgs/{orgId}/webhooks/{id}/rotate-secret`
+
+Replace a webhook address’s signing secret.
+
+For a secret that may have leaked. The answer holds the new secret once; the server does not store it. The change is immediate: every attempt that starts after it is signed with the new secret, deliveries still waiting or being retried included; a request already on its way can still arrive signed with the old one. Until your server has the new secret it will refuse what arrives; answer those requests with an error status and they are tried again within the usual 8 attempts, which replacing the secret does not extend. Each call makes another new secret.
+
+- **Who can call it:** Console session (the `sos_session` cookie) from a sign-in less than 15 minutes old, sent from the console’s origin. No Bearer token of any kind. Owners and admins.
+- **Answers:** `200`. The address has a new signing secret.
+
+| Answer field | Meaning |
+| --- | --- |
+| `id` | Id of the address. |
+| `secret` | The new signing secret, `whsec_…`. Shown this once. |
+| `secretRotatedAt` | When it was replaced. |
+
+Errors: `400 BAD_REQUEST`, `401 UNAUTHENTICATED`, `403 API_KEY_SCOPE`, `403 BAD_ORIGIN`, `403 FORBIDDEN`, `403 NOT_A_MEMBER`, `403 STEP_UP_REQUIRED`, `404 NOT_FOUND`.
 
 <a id="post-v1-orgs-orgId-webhooks-id-test"></a>
 
