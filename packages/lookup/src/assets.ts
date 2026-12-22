@@ -4,9 +4,8 @@
  * Anyone can issue an asset with any code, so a code alone proves nothing. On mainnet the only
  * issuers known here are Circle's for USDC and EURC (the same two the US dollar values use). An
  * asset with one of those codes from another issuer, or with a code easily read as one of them, is a
- * look-alike; every other asset is "not
- * verified", which is a statement about this tool, not about the asset. On testnet no issuer is
- * known, so every asset there is "not verified".
+ * look-alike; every other asset is "not verified", which is a statement about this tool, not about
+ * the asset. On testnet no issuer is known, so every asset there is "not verified".
  */
 
 /** Circle's issuing accounts on mainnet. */
@@ -21,32 +20,27 @@ const KNOWN: Record<'mainnet' | 'testnet', readonly { code: string; issuer: stri
   testnet: [],
 };
 
-/** Characters that are easily read as a Latin capital: digits, and Cyrillic and Greek letters. */
-const READ_AS: Record<string, string> = { '0': 'O', '1': 'I', '5': 'S', '8': 'B', '\u0421': 'C', '\u0405': 'S', '\u0415': 'E', '\u0395': 'E' };
-
-/** A code as a person reads it at a glance: capitals, with look-alike characters replaced. */
-const readAs = (code: string) => [...code.toUpperCase()].map((c) => READ_AS[c] ?? c).join('');
+/** Digits that are easily read as a capital letter. (An asset code is 1 to 12 ASCII letters and digits.) */
+const READ_AS: Record<string, string> = { O: '0', I: '1', E: '3', S: '5', B: '8' };
 
 /**
- * Whether a code that is not a known one is easily read as it: a swapped character ("U5DC", a
- * Cyrillic "\u0421"), or one extra character that is not a letter ("USDC0", "USDC.").
+ * Whether a code is easily read as a known one: the same letters in any case, where a digit may
+ * stand for a letter ("U5DC", "3URC") and any number of digits may be added ("USDC0", "USDC2026").
  *
  * An extra, missing or different letter is not flagged: "yUSDC", "USD" and "USDT" are other names,
  * not disguises, and get "not verified" like any unknown asset.
  */
-function isNear(known: string, code: string): boolean {
-  if (readAs(code) === known) return true;
-  const chars = [...code];
-  return chars.some((c, i) => !/\p{L}/u.test(c) && readAs(chars.filter((_, j) => j !== i).join('')) === known);
-}
+const isNear = (known: string, code: string) =>
+  new RegExp(`^\\d*${[...known].map((c) => `[${c}${READ_AS[c] ?? ''}]\\d*`).join('')}$`, 'i').test(code);
 
 /** What to tell the Explainer about an asset: known, a look-alike of a known one, or neither. */
-export function assetIdentity(code: string, issuer: string, network: 'mainnet' | 'testnet'): { verified: true } | { verified: false; lookalikeOf?: string } {
+export function assetIdentity(code: string, issuer: string, network: 'mainnet' | 'testnet'): { verified: true } | { verified: false; lookalikeOf?: string; differs?: 'code' | 'issuer' | 'both' } {
   // Codes are compared without regard to case: "usdc" and "USDc" are read as USDC by a person.
   const known = KNOWN[network].find((k) => k.code.toUpperCase() === code.toUpperCase()) ?? KNOWN[network].find((k) => isNear(k.code, code));
   if (!known) return { verified: false };
   if (known.code === code && known.issuer === issuer) return { verified: true };
-  return { verified: false, lookalikeOf: `${known.code} issued by ${known.by} (${known.issuer})` };
+  const differs = known.code === code ? 'issuer' : known.issuer === issuer ? 'code' : 'both';
+  return { verified: false, lookalikeOf: `${known.code} issued by ${known.by} (${known.issuer})`, differs };
 }
 
 /** One sentence on what "not verified" means on this network, shown with the account checks. */

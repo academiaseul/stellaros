@@ -495,13 +495,25 @@ describe('checking the accounts of a transaction', () => {
       expect(c.findings.filter((f) => f.severity !== 'info')).toEqual([]); // the accounts themselves are fine
     });
     it('mainnet: the code is compared without regard to case or easily confused characters, and EURC is covered too', () => {
-      // Swapped characters (a digit, a Cyrillic letter), in any case, and one extra character that is not a letter.
-      for (const code of ['U5DC', 'u5dc', 'USD\u0421', 'USDC0', '0USDC', 'USDC.', 'U5DC1']) expect(assetIdentity(code, G(5), 'mainnet'), code).toEqual({ verified: false, lookalikeOf: `USDC issued by Circle (${CIRCLE_USDC})` });
-      expect(assetIdentity('EURC1', G(5), 'mainnet')).toMatchObject({ lookalikeOf: `EURC issued by Circle (${CIRCLE_EURC})` });
+      // A digit read as a letter, in any case, and any number of added digits.
+      const usdc = `USDC issued by Circle (${CIRCLE_USDC})`;
+      const eurc = `EURC issued by Circle (${CIRCLE_EURC})`;
+      for (const code of ['U5DC', 'u5dc', 'USDC0', '0USDC', 'U5DC1', 'USDC00', 'USDC2026', 'U5DC00']) expect(assetIdentity(code, G(5), 'mainnet'), code).toEqual({ verified: false, lookalikeOf: usdc, differs: 'both' });
+      for (const code of ['3URC', '3urc', 'EURC1', '3URC24']) expect(assetIdentity(code, G(5), 'mainnet'), code).toEqual({ verified: false, lookalikeOf: eurc, differs: 'both' });
       // Not even from Circle's own account: that account does not issue this code as far as this tool knows.
-      expect(assetIdentity('USDC0', CIRCLE_USDC, 'mainnet')).toMatchObject({ verified: false, lookalikeOf: expect.any(String) });
+      expect(assetIdentity('USDC0', CIRCLE_USDC, 'mainnet')).toEqual({ verified: false, lookalikeOf: usdc, differs: 'code' });
+      expect(assetIdentity('USDC', G(5), 'mainnet')).toEqual({ verified: false, lookalikeOf: usdc, differs: 'issuer' });
       // Other names, not disguises: "not verified", never a danger.
-      for (const code of ['USD', 'EUR', 'USDT', 'USDX', 'yUSDC', 'EURCV', 'USDC00']) expect(assetIdentity(code, G(5), 'mainnet'), code).toEqual({ verified: false });
+      for (const code of ['USD', 'EUR', 'USDT', 'USDX', 'USD0', 'yUSDC', 'USDCx', 'EURCV']) expect(assetIdentity(code, G(5), 'mainnet'), code).toEqual({ verified: false });
+      // The warning says what differs.
+      const warned = (code: string, issuer: string) => {
+        const x = new TransactionBuilder(new Account(G(1), '100'), { fee: '100', networkPassphrase: Networks.PUBLIC }).addOperation(Operation.changeTrust({ asset: new Asset(code, issuer) })).setTimebounds(0, 4_000_000_000).build().toXDR();
+        const e = explain({ xdr: x, network: 'mainnet', context: { assets: [{ code, issuer, ...assetIdentity(code, issuer, 'mainnet') }] } });
+        return e.warnings.find((q) => q.code === 'ASSET_LOOKALIKE')?.message;
+      };
+      expect(warned('USDC0', CIRCLE_USDC)).toMatch(/ but has a different code\.$/);
+      expect(warned('USDC0', G(5))).toMatch(/ but has a different code and issuer\.$/);
+      expect(warned('USDC', G(5))).toMatch(/ but has a different issuer\.$/);
       expect(assetIdentity('U5DC', G(5), 'testnet')).toEqual({ verified: false });
       expect(assetIdentity('usdc', G(5), 'mainnet')).toMatchObject({ lookalikeOf: expect.stringContaining('USDC issued by Circle') });
       expect(assetIdentity('USDc', CIRCLE_USDC, 'mainnet')).toMatchObject({ verified: false, lookalikeOf: expect.any(String) });
