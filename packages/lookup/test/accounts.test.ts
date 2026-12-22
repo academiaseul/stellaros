@@ -501,6 +501,14 @@ describe('checking the accounts of a transaction', () => {
       expect(assetIdentity('USDC', CIRCLE_USDC, 'mainnet')).toEqual({ verified: true });
       expect(assetIdentity('USDC', CIRCLE_USDC, 'testnet')).toEqual({ verified: false });
     });
+    it('mainnet: near codes are flagged as look-alikes (suffix addition, mixed-script substitution, same-script substitution)', () => {
+      // Suffix addition: "USDC." → the dot is at position 4; removing it yields "USDC"
+      expect(assetIdentity('USDC.', G(5), 'mainnet')).toMatchObject({ lookalikeOf: `USDC issued by Circle (${CIRCLE_USDC})` });
+      // Digit substitution: "U5DC" — '5' is visually similar to 'S'
+      expect(assetIdentity('U5DC', G(5), 'mainnet')).toMatchObject({ lookalikeOf: `USDC issued by Circle (${CIRCLE_USDC})` });
+      // Same length, one different char that is NOT visually similar → not a near match
+      expect(assetIdentity('USDX', G(5), 'mainnet')).not.toMatchObject({ lookalikeOf: expect.any(String) });
+    });
     it('mainnet: any other asset is "not verified", a caution, so the verdict is never green for an unknown issuer', async () => {
       const { c, warnings } = await check(new Asset('ABC', G(5)), 'mainnet');
       expect(c.context.assets).toEqual([expect.objectContaining({ code: 'ABC', verified: false })]);
