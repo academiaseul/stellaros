@@ -22,5 +22,8 @@
     "@stellaros/policy": "0.0.0",
     "fastify": "5.12.8",
     "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@stellaros/sdk": "0.1.0"
   }
 }

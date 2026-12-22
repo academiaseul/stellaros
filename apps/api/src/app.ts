@@ -185,7 +185,11 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
     `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${opts.cookieSecure === false ? '' : '; Secure'}`;
 
   app.setErrorHandler((error, _req, reply) => {
-    if (error instanceof ServiceError) return reply.status(error.status).send({ error: { code: error.code, message: error.message } });
+    if (error instanceof ServiceError) {
+      // The limit is counted per clock minute: say how long until the next one begins.
+      if (error.status === 429) void reply.header('retry-after', String(60 - (Math.floor(Date.now() / 1000) % 60)));
+      return reply.status(error.status).send({ error: { code: error.code, message: error.message } });
+    }
     if (error instanceof AuthError) return reply.status(error.code === 'STEP_UP_REQUIRED' ? 403 : 401).send({ error: { code: error.code, message: error.message } });
     const e = error as { validation?: unknown; statusCode?: number; message: string };
     if (e.validation) return reply.status(400).send({ error: { code: 'BAD_REQUEST', message: e.message } });
@@ -501,7 +505,7 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       // Named fields only: nothing in the body can set the organisation, the actor, the key or the origin.
       const { walletId, destination, asset, amount, memo } = req.body;
       if (key) opts.apiKeys!.requireWallet(key, walletId);
-      const result = await service.proposePayment({
+      const propose = () => service.proposePayment({
         orgId: req.params.orgId,
         actor: who,
         ...(key ? { apiKey: { id: key.keyId, prefix: key.prefix } } : {}),
@@ -512,6 +516,17 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
         amount,
         ...(memo !== undefined ? { memo } : {}),
         asset: asset.code === 'XLM' && !asset.issuer ? { code: 'XLM' } : { code: asset.code, issuer: asset.issuer ?? '' },
+      });
+      // The same idempotency key twice at the same moment (a client that timed out and sent again
+      // while the first request was still running): both find no earlier proposal, and the second
+      // then loses, on the vault's one open payment run or on the database's unique rule. Asked once
+      // more, it finds the first one's proposal and answers as any repeat does. A vault that really
+      // is busy with another payment gives the same refusal the second time.
+      const result = await propose().catch((e: unknown) => {
+        const pg = e as { code?: unknown; constraint?: unknown; message?: unknown };
+        const lostRace = (e instanceof ServiceError && e.code === 'LANE_FULL') || (pg?.code === '23505' && /idempotency/.test(`${String(pg.constraint ?? '')} ${String(pg.message ?? '')}`));
+        if (lostRace) return propose();
+        throw e;
       });
       return reply.status(201).send(result);
     },
