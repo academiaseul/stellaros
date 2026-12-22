@@ -370,6 +370,7 @@ export function Developers({ orgId, me }: { orgId: string; me: Who }) {
   return (
     <>
       <h1>Developers</h1>
+      <p class="muted">Organisation id, the <span class="mono">orgId</span> in every API address: <span class="mono" data-org-id>{orgId}</span></p>
       <ApiKeys orgId={orgId} me={me} />
       <Webhooks orgId={orgId} me={me} />
     </>

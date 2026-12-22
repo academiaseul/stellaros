@@ -198,6 +198,7 @@ try {
   const keysPanel = page.locator('[data-panel="api-keys"]');
   const hooksPanel = page.locator('[data-panel="webhooks"]');
   await keysPanel.getByText('No API keys yet.').waitFor();
+  check((await page.locator('[data-org-id]').textContent()) === org.orgId, 'the screen shows the organisation id the API addresses need');
   await hooksPanel.getByText('No webhook addresses yet.').waitFor();
   check(await keysPanel.getByRole('button', { name: 'Create API key' }).isDisabled(), 'a key needs a name before it can be created');
   await shot(page, '01-empty');
