@@ -35,7 +35,7 @@ import {
   TX_SERVERS,
   valuesIn,
   verdictFor,
-  visible,
+  UNSAFE_TEXT, visible,
   type AccountChecks,
   type AccountState,
   type Fact,
@@ -191,7 +191,7 @@ const text = (lines: string[]) => lines.map((l) => visible(l)).join('\n') + '\n'
  */
 export function safeJson(value: unknown): string {
   const json = JSON.stringify(value, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
-  return json.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => [...Array(c.length).keys()].map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''));
+  return json.replace(new RegExp(UNSAFE_TEXT, 'gu'), (c) => [...Array(c.length).keys()].map((i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join(''));
 }
 
 const LABEL: Record<Severity, string> = { danger: 'DANGER', caution: 'CHECK', info: 'NOTE' };

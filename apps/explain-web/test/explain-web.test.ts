@@ -6,6 +6,7 @@ import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from
 import { handle } from '../src/server.js';
 import { parseInput, InputError } from '../src/input.js';
 import { RateLimiter } from '../src/rate-limit.js';
+import { UNSAFE_TEXT } from '@stellaros/lookup';
 
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
 const xdrTx = new TransactionBuilder(new Account(kp(1).publicKey(), '1'), { fee: '100', networkPassphrase: Networks.TESTNET })
@@ -114,3 +115,27 @@ describe('the static page says when it goes online', () => {
     expect(file('src/client.ts')).toContain('the "recorded on testnet a few seconds ago" link asks one testnet server for a recent hash');
   });
 });
+
+describe('the page script served by the local server (public/app.js)', () => {
+  const src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  it('uses the same list of unsafe characters as the rest of the project', () => {
+    expect(src).toContain(`const UNSAFE_TEXT = /${UNSAFE_TEXT}/gu;`);
+  });
+  it('writes no text to the page except through visible, rawJson or a fixed sentence', () => {
+    expect(src).toContain('document.createTextNode(visible(c))');
+    expect(src).not.toMatch(/innerHTML\s*\+?=|insertAdjacent|outerHTML/);
+    const writes = [...src.matchAll(/\.textContent = ([^\n]*)/g)].map((m) => m[1]!);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const w of writes) expect(w, w).toMatch(/^(visible\(|rawJson\(|'|e\.completeness === 'partial'$)/);
+  });
+  it('shows hidden characters as codes and keeps the raw JSON readable back', () => {
+    const start = src.indexOf('const UNSAFE_TEXT');
+    const end = src.indexOf('function el(');
+    const { visible, rawJson } = new Function(`${src.slice(start, end)}; return { visible, rawJson };`)() as { visible: (s: string) => string; rawJson: (v: unknown) => string };
+    expect(visible('pay\u202ex\u200b')).toBe('pay\\u{202e}x\\u{200b}');
+    const raw = rawJson({ memo: 'pay\u202ex\u200b\u{e0001}' });
+    expect(raw).toBe('{\n  "memo": "pay\\u202ex\\u200b\\udb40\\udc01"\n}');
+    expect(JSON.parse(raw)).toEqual({ memo: 'pay\u202ex\u200b\u{e0001}' });
+  });
+});
+
