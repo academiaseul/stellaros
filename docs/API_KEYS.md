@@ -78,6 +78,6 @@ In the audit log, a proposal made with a key has the actor `apikey:<prefix>` and
 
 Every route, its request fields and every error code: [API.md](API.md), and the same as an OpenAPI 3.1 document in [openapi.json](openapi.json).
 
-## Not built yet
+## In the console, and related guides
 
-Keys are created through the API; the console's Team screen does not have a panel for them yet. To be told when a payment moves instead of asking, see [signed webhooks](WEBHOOKS.md). From TypeScript, the [SDK](SDK.md) wraps all of this.
+Keys are created, listed and revoked on the console's Developers screen (owners and admins), which calls the routes above. To be told when a payment moves instead of asking, see [signed webhooks](WEBHOOKS.md). From TypeScript, the [SDK](SDK.md) wraps all of this.

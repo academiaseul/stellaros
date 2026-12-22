@@ -6,6 +6,8 @@
  */
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { ApiError, api, short, when } from './api.js';
+import { Developers } from './developers.js';
 
 // ---------------------------------------------------------------------------------------------
 type Role = 'owner' | 'admin' | 'approver' | 'preparer' | 'viewer' | 'developer';
@@ -35,21 +37,9 @@ interface Member { personId: string; displayName: string; email: string | null; 
 interface Warning { code: string; severity: 'info' | 'caution' | 'danger'; message: string; opIndex?: number }
 interface Explanation { operations: { summary: string; threshold: string }[]; warnings: Warning[]; completeness: string; envelope: { memo: { type: string; value?: string }; maxFee: { xlm: string }; preconditions: { maxTime?: string } } }
 
-class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
-}
-async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
-  const res = await fetch(path, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json', ...headers }, ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}) });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: { code: string; message: string } };
-  if (!res.ok) throw new ApiError(res.status, data.error?.code ?? 'HTTP', data.error?.message ?? `HTTP ${res.status}`);
-  return data;
-}
-
 const SIGNER = document.querySelector<HTMLMetaElement>('meta[name="signer-origin"]')?.content ?? '';
 /** Roles that can sign or reject a payment, and so get a signing ticket from the API. */
 const SIGNING_ROLES: Role[] = ['owner', 'admin', 'approver'];
-const short = (a: string | null) => (a && a.length > 16 ? `${a.slice(0, 6)}…${a.slice(-6)}` : (a ?? ''));
-const when = (iso: string) => new Date(iso).toLocaleString();
 /**
  * Keys are registered on the signing page with a one-time link from the Team page (ADR 023). The
  * public browser demo (signer origin "demo") creates keys on its own device panel instead, so the
@@ -743,13 +733,16 @@ function App() {
     ['vaults', 'Vaults'],
     ['team', 'Team'],
     ['audit', 'Audit'],
+    ['developers', 'Developers'],
   ] as const;
   const canPropose = ['owner', 'admin', 'preparer', 'approver'].includes(org.role);
+  // API keys and webhooks are for owners and admins. The public browser demo has neither.
+  const canDevelop = !IN_DEMO && (org.role === 'owner' || org.role === 'admin');
   return (
     <>
       <header>
         <span class="brand">Treasury Console</span>
-        <nav>{nav.filter(([k]) => k !== 'new' || canPropose).map(([k, label]) => <a key={k} href={`#/${k}`} class={(page ?? '') === k ? 'active' : ''}>{label}</a>)}</nav>
+        <nav>{nav.filter(([k]) => (k !== 'new' || canPropose) && (k !== 'developers' || canDevelop)).map(([k, label]) => <a key={k} href={`#/${k}`} class={(page ?? '') === k ? 'active' : ''}>{label}</a>)}</nav>
         <span class="who">
           {me.orgs.length > 1 ? (
             <select value={orgId} onChange={(e) => setOrgId((e.target as HTMLSelectElement).value)} style="width:auto">
@@ -765,7 +758,7 @@ function App() {
       </header>
       <main>
         {org.network !== 'mainnet' && <div class="banner info">Test network: no real money moves here.</div>}
-        {page === 'p' && id ? <ProposalDetail orgId={orgId} id={id} role={org.role} /> : page === 'new' ? <NewPayment orgId={orgId} /> : page === 'vaults' ? <Vaults orgId={orgId} role={org.role} /> : page === 'team' ? <Team orgId={orgId} role={org.role} me={me} /> : page === 'audit' ? <Audit orgId={orgId} /> : <Inbox orgId={orgId} />}
+        {page === 'p' && id ? <ProposalDetail orgId={orgId} id={id} role={org.role} /> : page === 'new' ? <NewPayment orgId={orgId} /> : page === 'vaults' ? <Vaults orgId={orgId} role={org.role} /> : page === 'team' ? <Team orgId={orgId} role={org.role} me={me} /> : page === 'audit' ? <Audit orgId={orgId} /> : page === 'developers' && canDevelop ? <Developers key={orgId} orgId={orgId} me={me} /> : <Inbox orgId={orgId} />}
       </main>
     </>
   );

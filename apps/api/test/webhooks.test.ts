@@ -514,6 +514,13 @@ describe('what is sent', () => {
   });
 });
 
+describe('the console', () => {
+  it('offers exactly the event types the server knows', async () => {
+    const { WEBHOOK_EVENT_NAMES } = await import('../../console/src/events.js');
+    expect([...WEBHOOK_EVENT_NAMES]).toEqual([...WEBHOOK_EVENTS]);
+  });
+});
+
 describe('signatures', () => {
   it('verify only with the right secret, the exact body and a recent timestamp', () => {
     const t = Math.floor(now.getTime() / 1000);

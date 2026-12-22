@@ -9,7 +9,8 @@
     "build": "tsx build.ts",
     "start": "tsx build.ts && tsx serve.ts",
     "check:dist": "tsx check-dist.ts",
-    "e2e:register": "tsx e2e/register.e2e.ts"
+    "e2e:register": "tsx e2e/register.e2e.ts",
+    "e2e:developers": "tsx e2e/developers.e2e.ts"
   },
   "dependencies": {
     "@stellar/freighter-api": "6.0.1",
