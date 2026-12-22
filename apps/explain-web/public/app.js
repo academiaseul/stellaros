@@ -4,13 +4,21 @@
 
 const $ = (id) => document.getElementById(id);
 
+// The same list as UNSAFE_TEXT in packages/lookup/src/text.ts (a test compares them): control,
+// invisible and direction-changing characters are shown as their code, e.g. \u{202e}.
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const visible = (s) => String(s).replace(UNSAFE_TEXT, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+// Indented JSON: the line breaks of the indentation stay, anything else unsafe becomes \uXXXX.
+const rawJson = (value) =>
+  JSON.stringify(value, null, 2).replace(UNSAFE_TEXT, (c) => (c === '\n' ? c : Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, '0')}`).join('')));
+
 function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === 'class') node.className = v;
     else node.setAttribute(k, v);
   }
-  for (const c of children) node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  for (const c of children) node.append(c instanceof Node ? c : document.createTextNode(visible(c)));
   return node;
 }
 
@@ -79,7 +87,7 @@ function render(data) {
   if (p.minSeqNum) kv(env, 'Minimum account sequence', p.minSeqNum);
   kv(env, 'Signatures attached', String(e.envelope.signatureCount));
   kv(env, 'Explanation hash', data.explanationHash);
-  $('raw').textContent = JSON.stringify(e, null, 2);
+  $('raw').textContent = rawJson(e);
   $('result').hidden = false;
 }
 
@@ -99,7 +107,7 @@ async function go() {
     render(data);
   } catch (err) {
     $('result').hidden = true;
-    error.textContent = err.message;
+    error.textContent = visible(err.message);
     error.hidden = false;
   } finally {
     button.disabled = false;
