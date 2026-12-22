@@ -225,7 +225,7 @@ A price is `price / 10^decimals` US dollars at `timestamp` (Unix seconds); `tole
 
 **Hostile text.** A memo, a data entry or an account's home domain is written by whoever made it. Before anything is printed, control characters, terminal escape sequences, invisible characters and direction-changing characters are replaced by their codes (Escape is shown as `\u{1b}`, a new line as `\u{a}`), so a transaction cannot recolour the terminal, move the cursor or add a fake "VERDICT" line. In `--json` output they are JSON escapes, so a parser still gets the exact original text: treat those strings as untrusted data, not as instructions.
 
-The human-readable output lists the verdict, the warnings with their severity and code, what each operation does, who must sign and, with `--check-accounts`, the findings and what each signing account's signers mean and, with `--prices`, the dollar values, both sources' prices and the price guard's findings. For an escrow call it prints the one-sentence summary only: the full escrow terms and authorisation entries are in the `--json` output.
+The human-readable output lists the verdict, the warnings with their severity and code, what each operation does, who must sign and, with `--check-accounts`, the findings and what each signing account's signers mean and, with `--prices`, the dollar values, both sources' prices and the price guard's findings. For an escrow call it prints the escrow's full terms (title, amount, every role, platform fee, each milestone): the authorisation entries are in the `--json` output.
 
 The code is in `packages/cli` (70 tests against fake servers, no network).
 

@@ -736,6 +736,41 @@ describe('--prices', () => {
   });
 });
 
+describe('escrow terms in text output', () => {
+  it('prints escrow terms for a Trustless Work escrow call', async () => {
+    const corpus = JSON.parse(readFileSync(new URL('../../explainer/corpus/tw-fund-escrow-single-v2.json', import.meta.url), 'utf8')) as { input: { xdr: string; context: { now: number } }; network: string };
+    const r = await run([corpus.input.xdr], io(offline(), { now: () => corpus.input.context.now }));
+    expect(r.code).toBe(1); // caution: CONTRACT_INTERFACE_ONLY
+    // Escrow terms appear under the operation summary, not a redirect to --json
+    expect(r.stdout).not.toContain('The escrow terms and authorisation entries of this call are listed in the --json output.');
+    // Title is visible
+    expect(r.stdout).toContain('Logo design');
+    // Kind and version
+    expect(r.stdout).toContain('single-release escrow, v2');
+    // Engagement ID
+    expect(r.stdout).toContain('ENG-42');
+    // Total amount
+    expect(r.stdout).toContain('500 USDC');
+    // Roles: receiver
+    expect(r.stdout).toContain('Receiver');
+    // Platform fee
+    expect(r.stdout).toContain('1.5%');
+    // Milestones
+    expect(r.stdout).toContain('Concepts');
+    expect(r.stdout).toContain('Final files');
+    // All values pass through visible()
+    for (const line of r.stdout.split('\n')) expect(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(line)).toBe(false);
+  });
+  it('escrow terms for an escrow call that changes terms', async () => {
+    const corpus = JSON.parse(readFileSync(new URL('../../explainer/corpus/tw-update-escrow-receiver-danger.json', import.meta.url), 'utf8')) as { input: { xdr: string; context: { now: number } }; network: string };
+    const r = await run([corpus.input.xdr], io(offline(), { now: () => corpus.input.context.now }));
+    expect(r.code).toBe(2); // danger: ESCROW_TERMS_CHANGE
+    expect(r.stdout).not.toContain('The escrow terms and authorisation entries');
+    // Title and engagement
+    expect(r.stdout).toContain('single-release');
+  });
+});
+
 describe('packaging', () => {
   it('--version is the package version, and the help lists every exit code and both networks\' servers', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string; bin: Record<string, string> };
