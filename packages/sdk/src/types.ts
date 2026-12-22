@@ -153,6 +153,15 @@ export interface AuditTrail {
   records: AuditRecord[];
   /** The SERVER's check of its own chain. `audit.verify()` repeats the check on your machine. */
   verification: ChainCheck;
+  /** Where the server says its chain ends: the number of records and the hash of the last one. */
+  head: { count: number; head: string };
+}
+/** One page of the audit log (`audit.page`). The server does not check the chain for a page. */
+export interface AuditPage {
+  /** The records after the sequence number asked for, oldest first. */
+  records: AuditRecord[];
+  /** Where the server says its chain ends: the number of records and the hash of the last one. */
+  head: { count: number; head: string };
 }
 
 export type WebhookEventType = Open<

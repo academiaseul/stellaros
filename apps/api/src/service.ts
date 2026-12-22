@@ -12,7 +12,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Account, Asset, Memo, Operation, StrKey, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk';
-import { appendAudit, readChain, verifyChain } from '@stellaros/audit';
+import { appendAudit, readChain, readChainPage, readHead, verifyChain } from '@stellaros/audit';
 import { ChainError, PASSPHRASE, type AccountState, type ChainAccess, type NetworkName, type SubmitOutcome } from '@stellaros/chain-stellar';
 import type { Db } from '@stellaros/db';
 import { explain, explanationHash, type Explanation } from '@stellaros/explainer';
@@ -260,9 +260,16 @@ export class KernelService {
   /**
    * Proposals of an org, newest first. `needsMe` is true when the round is open, the actor holds a
    * registered key that is a signer on the vault, and has not signed yet.
+   *
+   * `before` is the id of a proposal: the list then continues after it (older ones), which is how
+   * a caller pages. It must be a proposal the caller could list.
    */
-  async listProposals(orgId: string, actor: string, walletIds?: string[], limit = 50) {
+  async listProposals(orgId: string, actor: string, walletIds?: string[], limit = 50, before?: string) {
     await this.requireRole(orgId, actor, ['owner', 'admin', 'approver', 'preparer', 'viewer']);
+    if (before !== undefined) {
+      const seen = await this.db.query('SELECT 1 FROM proposals WHERE id = $1 AND org_id = $2 AND ($3::uuid[] IS NULL OR wallet_id = ANY($3::uuid[]))', [before, orgId, walletIds ?? null]);
+      if (!seen.rows[0]) throw err('NOT_FOUND', 404, 'no such proposal to continue the list from');
+    }
     const myKeys = new Set((await this.db.query<{ public_key: string }>('SELECT public_key FROM signing_keys WHERE person_id = $1', [actor])).rows.map((r) => r.public_key));
     const rows = await this.db.query<{
       id: string; state: string; created_at: string | Date; wallet_id: string; address: string; observed: ObservedJson; intent: { amount?: string; destination?: string; asset?: { code: string }; memo?: string | null };
@@ -276,9 +283,11 @@ export class KernelService {
          JOIN proposal_revisions rv ON rv.proposal_id = p.id AND rv.rev = p.current_rev
          LEFT JOIN LATERAL (SELECT id, state FROM signing_rounds WHERE proposal_id = p.id ORDER BY created_at DESC LIMIT 1) r ON true
         WHERE p.org_id = $1 AND ($3::uuid[] IS NULL OR p.wallet_id = ANY($3::uuid[]))
-        ORDER BY p.created_at DESC
+          AND ($4::uuid IS NULL OR (p.created_at, p.id) < (SELECT c.created_at, c.id FROM proposals c WHERE c.id = $4::uuid AND c.org_id = $1))
+        ORDER BY p.created_at DESC, p.id DESC
         LIMIT $2`,
-      [orgId, limit, walletIds ?? null],
+      // The cursor's time is compared inside the database: read into JavaScript it would lose its microseconds, and proposals made in the same millisecond would be skipped.
+      [orgId, limit, walletIds ?? null, before ?? null],
     );
     return rows.rows.map((p) => {
       const signerKeys = new Set(p.observed.signers.map((s) => s.key));
@@ -947,7 +956,22 @@ export class KernelService {
   async auditTrail(orgId: string, actor: string) {
     await this.requireRole(orgId, actor, ['owner', 'admin', 'viewer']);
     const records = await readChain(this.db, orgId);
-    return { records, verification: verifyChain(records) };
+    const verification = verifyChain(records);
+    const last = records.at(-1);
+    return { records, verification, head: { count: last?.seq ?? 0, head: last?.hash ?? '0'.repeat(64) } };
+  }
+
+  /**
+   * One page of the audit log: the records after sequence number `after`, oldest first. The chain
+   * is not verified here (that takes the whole log): `head` says where the chain ends, and the
+   * caller checks each page against the one before it.
+   */
+  async auditPage(orgId: string, actor: string, after: number, limit: number) {
+    await this.requireRole(orgId, actor, ['owner', 'admin', 'viewer']);
+    // The head is read first and the page cut at it, so `head` is never behind the records it comes with.
+    const head = await readHead(this.db, orgId);
+    const records = (await readChainPage(this.db, orgId, after, limit)).filter((r) => r.seq <= head.count);
+    return { records, head };
   }
 
   // -------------------------------------------------------------------------------------------

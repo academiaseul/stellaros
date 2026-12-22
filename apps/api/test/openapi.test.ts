@@ -148,6 +148,16 @@ describe("API reference", () => {
       "header:Idempotency-Key",
     ]);
     expect(propose.security).toEqual([{ session: [] }, { apiKey: [] }]);
+    // Query parameters come from the routes too, with the limits the server enforces.
+    const query = (path: string) =>
+      (doc.paths[path]!.get!.parameters as unknown as { name: string; in: string; required: boolean; schema: { maximum?: number } }[]).map(
+        (p) => `${p.in}:${p.name}${p.required ? "!" : ""}${p.schema.maximum !== undefined ? `<=${p.schema.maximum}` : ""}`,
+      );
+    expect(query("/v1/orgs/{orgId}/proposals")).toEqual(["path:orgId!", "query:limit<=100", "query:before"]);
+    expect(query("/v1/orgs/{orgId}/audit")).toEqual(["path:orgId!", "query:after<=2147483647", "query:limit<=1000"]);
+    const { markdown } = await referenceFiles();
+    expect(markdown).toContain("- **Query `before`** (optional, an id)");
+    expect(markdown).toContain("- **Query `after`** (optional, a whole number from 0 to 2147483647)");
     // Signing never takes an API key.
     for (const [path, ops] of Object.entries(doc.paths))
       for (const [method, op] of Object.entries(ops))
