@@ -10,7 +10,7 @@ import { StellarOSWebhookError } from './errors.js';
 import type { WebhookEvent } from './types.js';
 
 export interface VerifyWebhookInput {
-  /** The signing secret shown once when the address was added: `whsec_…`. */
+  /** The address's current signing secret, `whsec_…`: shown once when the address was added, or when its secret was last replaced. */
   secret: string;
   /** The value of the `stellaros-signature` header. */
   signature: string | string[] | undefined | null;
@@ -32,7 +32,7 @@ export interface VerifyWebhookInput {
 export function verifyWebhook(input: VerifyWebhookInput): WebhookEvent {
   if (!input || typeof input !== 'object') throw new StellarOSWebhookError('verifyWebhook needs { secret, signature, body }');
   const { secret, signature } = input;
-  if (typeof secret !== 'string' || !secret.startsWith('whsec_') || secret.length < 20) throw new StellarOSWebhookError('the webhook secret must be the whsec_… value shown when the address was added');
+  if (typeof secret !== 'string' || !secret.startsWith('whsec_') || secret.length < 20) throw new StellarOSWebhookError('the webhook secret must be the whsec_… value shown when the address was added or its secret last replaced');
   if (typeof signature !== 'string') throw new StellarOSWebhookError('missing or repeated stellaros-signature header');
   if (typeof input.body !== 'string' && !(input.body instanceof Uint8Array)) throw new StellarOSWebhookError('the body must be the raw request body, a string or bytes, not a parsed object');
   const body = typeof input.body === 'string' ? Buffer.from(input.body, 'utf8') : Buffer.from(input.body);

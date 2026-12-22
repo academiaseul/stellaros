@@ -689,6 +689,10 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
       },
     );
     app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/delete', { schema: { params: one } }, async (req) => hooks.remove(req.params.orgId, await consoleSession(req), req.params.id));
+    // A new secret is as sensitive as a new address: a sign-in less than 15 minutes old.
+    app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/rotate-secret', { schema: { params: one } }, async (req) =>
+      hooks.rotateSecret(req.params.orgId, await consoleSession(req, hooks.stepUpMs), req.params.id),
+    );
     app.post<{ Params: { orgId: string; id: string } }>('/v1/orgs/:orgId/webhooks/:id/test', { schema: { params: one } }, async (req, reply) =>
       reply.status(202).send(await hooks.test(req.params.orgId, await consoleSession(req), req.params.id)),
     );

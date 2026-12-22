@@ -19,7 +19,7 @@ POST /v1/orgs/{orgId}/webhooks
 { "url": "https://hooks.example-pay.com/stellaros", "events": ["transaction.confirmed", "transaction.failed"] }
 ```
 
-Leave `events` out to receive every type. The answer holds the signing secret, `whsec_…`, **once**. The server does not store it: it is worked out again from the server's own signing key each time a request is signed, so a copy of the database holds no webhook secret. If you lose it, delete the address and add it again.
+Leave `events` out to receive every type. The answer holds the signing secret, `whsec_…`, **once**. The server does not store it: it is worked out again from the server's own signing key each time a request is signed, so a copy of the database holds no webhook secret. If you lose it, or it may have leaked, replace it (below).
 
 Rules for the address:
 
@@ -29,6 +29,19 @@ Rules for the address:
 - An organisation can have 5 addresses.
 
 An address hears only what happens after it was added. Deleting it (`POST …/webhooks/{id}/delete`) stops everything at once: deliveries that were waiting are marked `cancelled` and never sent. A deleted address stays in the list, but only its origin (`https://host/`) is kept; the rest of the address is erased, because a path or query can hold a token. While an address is live, owners and admins see it in full.
+
+## Replacing a secret
+
+```
+POST /v1/orgs/{orgId}/webhooks/{id}/rotate-secret
+```
+
+From a console session with a sign-in less than 15 minutes old, as an owner or admin; never with an API key. The answer holds the new secret **once**: `{ id, secret, secretRotatedAt }`.
+
+- **It is immediate.** Every attempt that starts after the change is signed with the new secret, including deliveries that were waiting or being retried. There is no period in which both are accepted, because the reason to replace a secret is that someone else may hold the old one. One request that was already on its way when you replaced the secret can still arrive signed with the old one, within about ten seconds.
+- **While you switch, deliveries are retried, within the usual limit.** Until your server has the new secret, its signature check fails on what arrives. Answer those requests with an error status, as for any bad signature, and the server tries them again later on the usual schedule (below): 8 attempts in all over about 21 hours, counted from each delivery's first attempt. Replacing the secret does not give a delivery more attempts, so one that uses its last attempt before your server has the new secret is given up on and recorded in the audit log as `webhook.delivery_failed`.
+- Each call makes another new secret. The address, its events and its delivery history stay as they are.
+- The audit log records that the secret was replaced and by whom, never the secret. `GET /v1/orgs/{orgId}/webhooks` shows `secretRotatedAt`.
 
 ## The events
 
@@ -116,6 +129,5 @@ The server's own version of this check, `verifyWebhookSignature` in `apps/api/sr
 
 - The pilot server runs on a free plan that sleeps when nobody visits it. While it sleeps nothing is sent; deliveries go out when it wakes.
 - Webhooks are on only when the server has a `WEBHOOK_SIGNING_KEY` (see the top of `apps/api/src/server.ts`). Changing that key changes every address's secret.
-- A secret cannot be rotated in place: delete the address and add it again.
 - The console has no screen for webhooks yet; they are managed through the API from a console session.
 - For local development, `npm run demo -w @stellaros/api` accepts `http://127.0.0.1` and `http://localhost` addresses. The production server never does.
