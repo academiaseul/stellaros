@@ -212,7 +212,7 @@ npx stellaros-explain --json -- "$INPUT"                   # input you do not co
 | 2 | A danger warning, or not fully explained: do not sign. |
 | 3 | Could not be done: bad input, or the servers disagree or cannot be reached. Nothing is explained. |
 
-The level behind codes 0 to 2 comes from one function, `verdictFor` in `packages/lookup/src/verdict.ts`, which the web page uses for its coloured verdict line too, so the page and the command cannot disagree. Exit code 0 means "no warning from the checks that were run", not "safe": without `--check-accounts` the command knows nothing about the accounts involved.
+For a transaction, the level behind codes 0 to 2 comes from one function, `verdictFor` in `packages/lookup/src/verdict.ts`, which the web page uses for its coloured verdict line too, so the page and the command cannot disagree. For an account ID it comes from `accountVerdict` in the same file: 0 when the account exists and there is nothing to flag about its signers, 1 when it does not exist or its signers need a closer look. Exit code 0 means "no warning from the checks that were run", not "safe": without `--check-accounts` the command knows nothing about the accounts involved.
 
 **A transaction hash** names a transaction that is already on the ledger, so nothing can be signed any more. The verdict sentence is then worded as a record ("Already on the ledger: it succeeded. ..."), and the exit code keeps its one meaning, "would this have been safe to sign without a closer look?": a recorded account closure is still 2. The exit code does not say whether the transaction succeeded. That is `onLedger.status` in the JSON (`"SUCCESS"` or `"FAILED"`) and the "On the ledger" lines in the text. A transaction that failed is never 0: it carries the caution `TX_FAILED` in `verdict.reasons`, so it is 1, or 2 if it also has a danger warning or is not fully explained.
 
@@ -228,7 +228,7 @@ The level behind codes 0 to 2 comes from one function, `verdictFor` in `packages
   "explanation":     { ... },   // the Explainer's full output; transactions only
   "explanationHash": "...",     // transactions only
   "warnings":        [ ... ],   // the warnings as shown; transactions only
-  "onLedger":        { "status": "SUCCESS" | "FAILED", ... },   // only for a hash; also hash, matched, resultCode, ledger, closedAt, envelopeXdr, servers
+  "onLedger":        { "status": "SUCCESS" | "FAILED", ... },   // only for a hash; also hash, network, matched, resultCode, ledger, closedAt, envelopeXdr, servers
   "accountChecks":   { ... },   // only with --check-accounts: servers, counts, latestLedger, findings, signing (each with its role: "signs", "pays the fee" or "signs and pays the fee")
   "prices":          { ... },   // only with --prices; see below
   "account":         { ... }    // only for an account ID: address, exists, state, facts, servers
