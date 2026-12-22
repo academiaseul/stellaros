@@ -147,7 +147,7 @@ JSON output (--json), one object on one line:
     "explanationHash": "...",    (transactions only)
     "warnings": [ ... ],         the warnings as shown (transactions only)
     "onLedger": { "status": "SUCCESS" | "FAILED", "resultCode": "...", "ledger", "closedAt",
-                  "hash", "matched", "envelopeXdr", "servers" },      only for a hash
+                  "hash", "matched", "envelopeXdr", "servers", "network" },  only for a hash
     "accountChecks": { ... },    only with --check-accounts
     "prices": {                  only with --prices
       "servers": [ ... ], "sources": [ { "name", "contract" } ],
