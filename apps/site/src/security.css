@@ -11,7 +11,7 @@
 .sec .head p b { color: var(--fg); font-weight: 500; }
 
 /* Links inside running text: site.css strips link styling, so mark them. */
-a.ln { color: var(--fg); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(143, 214, 255, 0.55); transition: text-decoration-color var(--fast) var(--ease); }
+a.ln { color: var(--fg); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(100, 191, 255, 0.55); transition: text-decoration-color var(--fast) var(--ease); }
 a.ln:hover { text-decoration-color: var(--signal); }
 
 /* The page you are on, in the nav and the footer. */
@@ -43,7 +43,7 @@ a.ln:hover { text-decoration-color: var(--signal); }
 /* ---------- status tags ---------- */
 .sec-tag { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid; border-radius: var(--r-pill); font: 500 10.5px/1.4 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
 .sec-tag.tested { color: var(--ok); border-color: rgba(114, 214, 163, 0.4); background: var(--ok-soft); }
-.sec-tag.design { color: var(--signal); border-color: rgba(143, 214, 255, 0.4); background: var(--signal-soft); }
+.sec-tag.design { color: var(--signal); border-color: rgba(100, 191, 255, 0.4); background: var(--signal-soft); }
 
 /* ---------- 01 guarantees ---------- */
 .sec-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }

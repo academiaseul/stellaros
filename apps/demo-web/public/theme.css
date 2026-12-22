@@ -6,20 +6,20 @@
  * 4.5:1 on every surface and tint below. A light skin exists only as an explicit opt-in.
  */
 :root {
-  --bg: #05070b;          /* ground (site --ink-0) */
-  --panel: #0d1219;       /* raised surface (site --ink-2) */
-  --raise: #131a24;       /* hover / inset (site --ink-3) */
-  --line: #1f2733;        /* hairlines (solid; the site's --line is translucent and reads about the same on a panel) */
-  --ink: #e9edf3;         /* text (site --fg) */
-  --muted: #8a95a7;       /* secondary text (site --fg-3 is a touch darker and drops below 4.5:1 on tinted insets) */
-  --accent: #8fd6ff;      /* signal: the one colour that means "look here" (site --signal) */
-  --accent-ink: #03111b;  /* text on accent (site --signal-ink) */
-  --accent-soft: rgba(143, 214, 255, 0.10);
+  --bg: #070a12;          /* ground (site --ink-0) */
+  --panel: #101722;       /* raised surface (site --ink-2) */
+  --raise: #172130;       /* hover / inset (site --ink-3) */
+  --line: #222c3b;        /* hairlines (solid; the site's --line is translucent and reads about the same on a panel) */
+  --ink: #f3f6fc;         /* text (site --fg) */
+  --muted: #93a0b5;       /* secondary text (site --fg-3 is a touch darker and drops below 4.5:1 on tinted insets) */
+  --accent: #64bfff;      /* signal: the one colour that means "look here" (site --signal) */
+  --accent-ink: #04121f;  /* text on accent (site --signal-ink) */
+  --accent-soft: rgba(100, 191, 255, 0.10);
   --ok: #72d6a3; --ok-bg: rgba(114, 214, 163, 0.10);
   --danger: #ff8a7a; --danger-bg: rgba(255, 138, 122, 0.10);
   --caution: #f1c46c; --caution-bg: rgba(241, 196, 108, 0.10);
   --info-bg: var(--accent-soft);
-  --grid: rgba(143, 214, 255, 0.045);
+  --grid: rgba(100, 191, 255, 0.045);
   --display: 'Sora', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
   --body: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -58,6 +58,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .mark svg { flex: none; }
 /* Two-line brand lockup inside .mark, the same as the website's header. */
 .brand-text { display: grid; gap: 3px; }
+/* "OS" as the logo sets it: Electric Blue into Cosmic Violet (docs/BRAND.md). */
+.brand-text b { font-weight: inherit; background: linear-gradient(100deg, #64bfff 10%, #5b8cff 55%, #7656f4 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media print { .brand-text b { background: none; color: #000; } }
+:root[data-theme="light"] .brand-text b { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--accent); }
 .brand-text small { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .ver { font: 500 10.5px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; padding: 4px 6px; }
 .sitenav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }

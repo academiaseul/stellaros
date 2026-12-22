@@ -13,7 +13,7 @@
  *   SITE_ALSO_AT  other https:// addresses that serve the same files, comma-separated, listed as
  *                 extra Canonical lines in security.txt (RFC 9116) (default: the Vercel project's
  *                 own address, https://treasury-console-demo.vercel.app/; empty: none)
- *   SITE_ENDORSER company shown as "powered by …" next to the brand (default "Quorelia"; empty: none).
+ *   SITE_ENDORSER company shown as "developed by …" next to the brand (default: none; the footer names Quorelia).
  *                 Site pages only: the demo footers (apps/demo-web) say it in their own text, and og.png
  *                 must be re-rendered with og.ts after a change
  *   SITE_MOTTO    motto in the footer (default "Decide together. Sign apart."; empty: none)
@@ -59,10 +59,10 @@ mkdirSync(join(OUT, 'fonts'), { recursive: true });
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** The mark: three keys of a quorum, two lit. A vault moves only when enough of its signers agree. */
-/** The quorum mark: two lit stars joined (the signatures that agreed) and one open ring (a signer not
- * needed), 2 of 3. Lines stop short of each star: every signer is on its own device. */
-const MARK = '<img class="brand-mark" src="{{ROOT}}img/stellaros-mark.png" width="36" height="36" alt="">';
+/** The mark: the logo's four-pointed star on its lit horizon (brand/stellaros-mark.svg, docs/BRAND.md). */
+const MARK = '<img class="brand-mark" src="{{ROOT}}img/stellaros-mark.svg" width="36" height="36" alt="">';
+/** The name as the logo sets it: "Stellar" in white, "OS" in the logo's blue-to-violet. */
+const WORDMARK = BRAND === 'StellarOS' ? 'Stellar<b>OS</b>' : escape(BRAND);
 
 /** Inline a Lucide icon (lucide-static, ISC licence) as decorative SVG. */
 const lucideDir = join(dirname(require.resolve('lucide-static/package.json')), 'icons');
@@ -97,8 +97,9 @@ for (const f of ['og.png', 'og-es.png']) {
     console.warn(`no public/${f} yet (run og.ts)`);
   }
 }
-copyFileSync(here('./public/img/favicon-64.png'), join(OUT, 'favicon.png')); // the logo's star, cropped from the logo as it is
-
+copyFileSync(here('./public/img/favicon-64.png'), join(OUT, 'favicon.png')); // the mark at 64px, for browsers without SVG icons
+copyFileSync(here('./public/favicon.svg'), join(OUT, 'favicon.svg')); // the logo's star, cropped from the logo as it is
+ // the mark at 64px, for browsers without SVG icons
 // Fonts (OFL, self-hosted so the CSP stays 'self'-only).
 // Newsreader is the hero headline's serif; its italic sets the second sentence.
 const faces: [string, string, number[], string[]?][] = [
@@ -133,7 +134,7 @@ writeFileSync(join(OUT, 'security.css'), (await transform(readFileSync(here('./s
  * pages (src/es/), served at /es/, and the build checks that they match (see TRANSLATIONS below). */
 type Lang = 'en' | 'es';
 /** Words the build itself puts into pages; everything else is in the templates. The brand lockup
- * ("powered by …") is the brand's name and stays the same in every language. */
+ * ("developed by …") is the brand's name and stays the same in every language. */
 const WORDS: Record<Lang, { productHeading: string; motto: string; contactNote: string }> = {
   en: {
     productHeading: BRAND === 'Treasury Console' ? 'Inside the Treasury Console.' : `The Treasury Console, running on ${escape(BRAND)}.`,
@@ -165,9 +166,9 @@ const page = (src: string, lang: Lang = 'en', extra: Record<string, string> = {}
     .replaceAll('{{MARK}}', MARK)
     .replaceAll('{{ROOT}}', root)
     .replace('{{PRODUCT_HEADING}}', words.productHeading)
-    .replaceAll('{{BRAND_LOCKUP}}', `<span class="brand-text"><span>${escape(BRAND)}</span>${ENDORSER ? `<small>powered by ${escape(ENDORSER)}</small>` : ''}</span>`)
-    .replaceAll('{{BRAND_LABEL}}', escape(ENDORSER ? `${BRAND}, powered by ${ENDORSER}` : BRAND))
-    .replace('{{BY_LINE}}', ENDORSER ? ` · powered by ${escape(ENDORSER)}` : '')
+    .replaceAll('{{BRAND_LOCKUP}}', `<span class="brand-text"><span>${WORDMARK}</span>${ENDORSER ? `<small>developed by ${escape(ENDORSER)}</small>` : ''}</span>`)
+    .replaceAll('{{BRAND_LABEL}}', escape(ENDORSER ? `${BRAND}, developed by ${ENDORSER}` : BRAND))
+    .replace('{{BY_LINE}}', ENDORSER ? ` · developed by ${escape(ENDORSER)}` : '')
     .replace('{{MOTTO}}', words.motto ? `<p class="motto">${escape(words.motto)}</p>` : '')
     .replaceAll('{{BRAND}}', escape(BRAND))
     .replaceAll('{{SITE_URL}}', escape(SITE_URL))

@@ -10,7 +10,7 @@
 
 StellarOS is non-custodial treasury and payment infrastructure for teams that move stablecoins on Stellar. A team proposes a payment, the Explainer says exactly what the transaction does, approvers sign **on their own devices**, the network enforces the vault's signing thresholds, and every step lands in a hash-chained audit log. **StellarOS never holds a key that can move customer funds.**
 
-**Treasury Console** is the reference application built on it. Try the whole flow in your browser: **[the Treasury Console demo](https://treasury-console-demo.vercel.app/demo/)** (a simulated network; nothing leaves your browser).
+**Treasury Console** is the reference application built on it. Try the whole flow in your browser: **[the Treasury Console demo](https://stellaros.org/demo/)** (a simulated network; nothing leaves your browser).
 
 | Part | What it does |
 | --- | --- |
@@ -40,7 +40,7 @@ The website version runs entirely in your browser. There is no login and no wall
 
 ## Test it in four steps
 
-1. Open **https://stellaros.org/explain/** (or click **Try the Explainer** on https://stellaros.org).
+1. Open **https://stellaros.org/explain/** (or click **Explainer** in the menu on https://stellaros.org).
 2. Under the input box, click **a deposit into a Trustless Work escrow**. You see the escrow's full terms (amount, receiver, every role, the platform fee, each milestone), the token transfer the deposit authorises, and a reminder to check the escrow's contract ID.
 3. Click **Circle USDC and XLM on mainnet**, then **Show US dollar values**. Each amount gets a dollar estimate from the Reflector oracle, read from two independent servers that must agree and compared with a second oracle, RedStone.
 4. Click **Explain a transaction recorded on testnet a few seconds ago**. The page fetches a real, live testnet transaction by its hash from two independent servers, checks that they agree and that the bytes have that hash, and explains it, with its result and ledger.
@@ -163,7 +163,7 @@ The output is regression-tested against a **golden corpus** of 24 transactions i
 
 The Explainer is the reading step of a larger product by the same team: **Treasury Console**, a non-custodial approval flow for teams moving stablecoins on Stellar. A team proposes a payment, the Explainer says what the transaction does, approvers sign on their own devices, and the network enforces the vault's signing thresholds. Every step lands in a hash-chained audit log.
 
-Try it: **[treasury-console-demo.vercel.app/demo/](https://treasury-console-demo.vercel.app/demo/)**. The whole flow runs in your browser on a simulated network; nothing is sent to a server and no real funds are involved.
+Try it: **[stellaros.org/demo/](https://stellaros.org/demo/)**. The whole flow runs in your browser on a simulated network; nothing is sent to a server and no real funds are involved.
 
 Treasury Console existed before both hackathons and is not part of either entry: its source is not in this repository and is not open source. Only the Explainer, the money package and the vault rules (`packages/policy`, which existed before 14 December) are here.
 
