@@ -1,0 +1,110 @@
+{
+  "name": "claim-claimable-balance",
+  "network": "testnet",
+  "input": {
+    "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAD6QAAAAEAAAAAAAAAAAAAAABqsUmQAAAAAAAAAAEAAAAAAAAADwAAAADaDVfafUhQ5/wQ0qnQ68cx96+0BXTAM5WxfUkUm5H1vgAAAAAAAAAA",
+    "context": {
+      "now": 1790000000,
+      "assets": [
+        {
+          "code": "USDC",
+          "issuer": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+          "verified": true,
+          "homeDomain": "issuer.example",
+          "flags": {
+            "authRevocable": true,
+            "authClawbackEnabled": false
+          }
+        }
+      ],
+      "accounts": [
+        {
+          "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+          "thresholds": {
+            "low": 4,
+            "medium": 4,
+            "high": 8
+          },
+          "signers": [
+            {
+              "key": "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U",
+              "weight": 2
+            },
+            {
+              "key": "GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG",
+              "weight": 2
+            },
+            {
+              "key": "GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN",
+              "weight": 3
+            },
+            {
+              "key": "GCFIOX77D2ZYIUKXPLGVV7XEAVCWK2G5PSE6BEEGHICVPPD26SPRPPVB",
+              "weight": 3
+            },
+            {
+              "key": "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57",
+              "weight": 3
+            },
+            {
+              "key": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "explanationHash": "8d12d612227b968c59397b76cc4359a5b7e8e6c73d7b0059c39f11a04399d5b0",
+  "explanation": {
+    "version": "0.1.0",
+    "network": "testnet",
+    "txHash": "406308ccb7c6980afe0fcd9c34778b063e2c58a4bc387987e9bf10e07a570105",
+    "envelope": {
+      "kind": "transaction",
+      "source": {
+        "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "kind": "account"
+      },
+      "maxFee": {
+        "stroops": "100",
+        "xlm": "0.00001"
+      },
+      "sequence": "1001",
+      "memo": {
+        "type": "none"
+      },
+      "preconditions": {
+        "maxTime": "2026-09-21T15:13:20.000Z"
+      },
+      "signatureCount": 0
+    },
+    "operations": [
+      {
+        "index": 0,
+        "type": "claimClaimableBalance",
+        "source": {
+          "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+          "kind": "account"
+        },
+        "sourceIsTxSource": true,
+        "threshold": "low",
+        "summary": "Claim claimable balance 00000000da0d57da7d4850e7fc10d2a9d0ebc731f7afb40574c03395b17d49149b91f5be into GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR.",
+        "fields": {
+          "balanceId": "00000000da0d57da7d4850e7fc10d2a9d0ebc731f7afb40574c03395b17d49149b91f5be"
+        },
+        "fullyExplained": true
+      }
+    ],
+    "thresholds": [
+      {
+        "account": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "required": "low",
+        "weightNeeded": 4,
+        "weightPresent": 0
+      }
+    ],
+    "warnings": [],
+    "completeness": "full"
+  }
+}
