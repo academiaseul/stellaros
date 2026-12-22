@@ -3,7 +3,8 @@
  *
  * Anyone can issue an asset with any code, so a code alone proves nothing. On mainnet the only
  * issuers known here are Circle's for USDC and EURC (the same two the US dollar values use). An
- * asset with one of those codes from another issuer is a look-alike; every other asset is "not
+ * asset with one of those codes from another issuer, or with a code easily read as one of them, is a
+ * look-alike; every other asset is "not
  * verified", which is a statement about this tool, not about the asset. On testnet no issuer is
  * known, so every asset there is "not verified".
  */
@@ -20,86 +21,30 @@ const KNOWN: Record<'mainnet' | 'testnet', readonly { code: string; issuer: stri
   testnet: [],
 };
 
-/** Is a known code and this one visually close enough to be a look-alike?
+/** Characters that are easily read as a Latin capital: digits, and Cyrillic and Greek letters. */
+const READ_AS: Record<string, string> = { '0': 'O', '1': 'I', '5': 'S', '8': 'B', '\u0421': 'C', '\u0405': 'S', '\u0415': 'E', '\u0395': 'E' };
+
+/** A code as a person reads it at a glance: capitals, with look-alike characters replaced. */
+const readAs = (code: string) => [...code.toUpperCase()].map((c) => READ_AS[c] ?? c).join('');
+
+/**
+ * Whether a code that is not a known one is easily read as it: a swapped character ("U5DC", a
+ * Cyrillic "\u0421"), or one extra character that is not a letter ("USDC0", "USDC.").
  *
- * Covers three patterns:
- * 1. Same length, at most one character differs — the difference must be a digit
- *    replacing a letter, a letter replacing a digit, or a Cyrillic character
- *    replacing a Latin one.
- * 2. `input` is one character longer than `known`: removing the extra character
- *    yields `known` (catches trailing dots, extra digits, etc.).
- * 3. `input` is one character shorter: the same check in reverse.
+ * An extra, missing or different letter is not flagged: "yUSDC", "USD" and "USDT" are other names,
+ * not disguises, and get "not verified" like any unknown asset.
  */
-function isNear(known: string, input: string): boolean {
-  const SUBS = new Map<string, string>([
-    ['0', 'O'],
-    ['1', 'I'],
-    ['5', 'S'],
-    ['8', 'B'],
-  ]);
-
-  if (known === input) return false; // exact match → not a "near" miss
-
-  if (known.length === input.length) {
-    let diffs = 0;
-    for (let i = 0; i < known.length; i += 1) {
-      const a = String.fromCharCode(known.charCodeAt(i));
-      const b = String.fromCharCode(input.charCodeAt(i));
-      if (a !== b) {
-        diffs += 1;
-        if (diffs > 1) return false;
-        if (SUBS.get(a) !== b && SUBS.get(b) !== a) {
-          // check Cyrillic → Latin visual similarity
-          const CYRILLIC = new Map<string, string>([
-            ['А', 'A'],
-            ['В', 'B'],
-            ['С', 'C'],
-            ['Е', 'E'],
-            ['Н', 'H'],
-            ['К', 'K'],
-            ['М', 'M'],
-            ['О', 'O'],
-            ['Р', 'P'],
-            ['Т', 'T'],
-            ['Х', 'X'],
-          ]);
-          if (CYRILLIC.get(a.toUpperCase()) !== b.toUpperCase() && CYRILLIC.get(b.toUpperCase()) !== a.toUpperCase()) {
-            return false;
-          }
-        }
-      }
-    }
-    return true;
-  }
-
-  const lenDiff = known.length - input.length;
-  if (lenDiff === 1) {
-    // input is one shorter: deleting one char from known → input
-    for (let i = 0; i < known.length; i += 1) {
-      if (known.slice(0, i) + known.slice(i + 1) === input) return true;
-    }
-    return false;
-  }
-  if (lenDiff === -1) {
-    // input is one longer: deleting one char from input → known
-    for (let i = 0; i < input.length; i += 1) {
-      if (input.slice(0, i) + input.slice(i + 1) === known) return true;
-    }
-    return false;
-  }
-  return false;
+function isNear(known: string, code: string): boolean {
+  if (readAs(code) === known) return true;
+  const chars = [...code];
+  return chars.some((c, i) => !/\p{L}/u.test(c) && readAs(chars.filter((_, j) => j !== i).join('')) === known);
 }
 
 /** What to tell the Explainer about an asset: known, a look-alike of a known one, or neither. */
 export function assetIdentity(code: string, issuer: string, network: 'mainnet' | 'testnet'): { verified: true } | { verified: false; lookalikeOf?: string } {
   // Codes are compared without regard to case: "usdc" and "USDc" are read as USDC by a person.
-  const known = KNOWN[network].find((k) => k.code.toUpperCase() === code.toUpperCase());
-  if (!known) {
-    // A near code (e.g. "USDC." or "U5DC") may not match case-insensitively — check against all known codes.
-    const near = KNOWN[network].find((k) => isNear(k.code, code));
-    if (near) return { verified: false, lookalikeOf: `${near.code} issued by ${near.by} (${near.issuer})` };
-    return { verified: false };
-  }
+  const known = KNOWN[network].find((k) => k.code.toUpperCase() === code.toUpperCase()) ?? KNOWN[network].find((k) => isNear(k.code, code));
+  if (!known) return { verified: false };
   if (known.code === code && known.issuer === issuer) return { verified: true };
   return { verified: false, lookalikeOf: `${known.code} issued by ${known.by} (${known.issuer})` };
 }
