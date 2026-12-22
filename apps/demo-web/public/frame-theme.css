@@ -4,10 +4,10 @@
  * same tokens as theme.css (the website's), whatever the visitor's system colour scheme.
  */
 :root, :root:not([data-theme]) {
-  --bg: #05070b; --panel: #0d1219; --ink: #e9edf3; --muted: #8a95a7; --line: #1f2733;
-  --accent: #8fd6ff; --accent-ink: #03111b;
+  --bg: #070a12; --panel: #101722; --ink: #f3f6fc; --muted: #93a0b5; --line: #222c3b;
+  --accent: #64bfff; --accent-ink: #04121f;
   --danger: #ff8a7a; --danger-bg: rgba(255, 138, 122, 0.10); --caution: #f1c46c; --caution-bg: rgba(241, 196, 108, 0.10);
-  --ok: #72d6a3; --ok-bg: rgba(114, 214, 163, 0.10); --info-bg: rgba(143, 214, 255, 0.08);
+  --ok: #72d6a3; --ok-bg: rgba(114, 214, 163, 0.10); --info-bg: rgba(100, 191, 255, 0.08);
   --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   color-scheme: dark;
 }
