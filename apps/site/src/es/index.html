@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Spanish translation of src/index.html (English fingerprint ef1ef316603a0e38). Same structure as the English page, other words: the build compares the two (translations.ts) and fails when the English page changes until this page says the same again and records the new fingerprint. Neutral Latin American Spanish, "tú". The demo and the Explainer stay in English. -->
+<!-- Spanish translation of src/index.html (English fingerprint 28e9a43242642a1c). Same structure as the English page, other words: the build compares the two (translations.ts) and fails when the English page changes until this page says the same again and records the new fingerprint. Neutral Latin American Spanish, "tú". The demo and the Explainer stay in English. -->
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@
             <ul>
               <li><span class="st now">Hoy</span><span>La consola para quienes preparan, aprueban y auditan, y para los propietarios</span></li>
               <li><span class="st now">Hoy</span><span>Una página de firma separada que vuelve a decodificar cada transacción en el dispositivo</span></li>
-              <li><span class="st next">Planeado</span><span>Tu ERP y tus herramientas de pagos, con acceso a la API para socios</span></li>
+              <li><span class="st now">Hoy</span><span>Claves de API para tus propios sistemas, como un ERP o una herramienta de pagos: una clave propone y lee pagos y nunca puede firmar. El servidor lo ejecutas tú; todavía no hay un servicio alojado</span></li>
             </ul>
           </div>
           <div class="arch-panel" role="tabpanel" id="arch-plane" aria-labelledby="layer-plane" tabindex="0" data-panel="plane">
@@ -357,7 +357,8 @@
               <li><span class="st now">Hoy</span><span>Transaction Explainer y un registro de auditoría encadenado por hash, con un verificador</span></li>
               <li><span class="st now">Hoy</span><span>El estado de la bóveda (firmantes, umbrales, secuencia) se lee de cada proveedor RPC configurado y se compara; cualquier discrepancia detiene el pago</span></li>
               <li><span class="st next">Planeado</span><span>Un segundo proveedor RPC, independiente, para el piloto</span></li>
-              <li><span class="st next">Planeado</span><span>Revisión de cumplimiento (screening), indexación del historial, notificaciones y webhooks</span></li>
+              <li><span class="st now">Hoy</span><span>Webhooks firmados que avisan a tu servidor cuando un pago avanza</span></li>
+              <li><span class="st next">Planeado</span><span>Revisión de cumplimiento (screening), indexación del historial y notificaciones por correo</span></li>
             </ul>
           </div>
           <div class="arch-panel" role="tabpanel" id="arch-network" aria-labelledby="layer-network" tabindex="0" data-panel="network" hidden>
@@ -402,25 +403,26 @@
         <div class="head flush">
           <span class="eyebrow"><b>08</b> · Desarrolladores</span>
           <h2 id="dev-title">Construye sobre infraestructura, <em>no sobre complejidad.</em></h2>
-          <p>Una sola llamada crea una propuesta de pago: el plano de control la valida, construye la transacción, la explica y abre una ronda de firmas para tus aprobadores. Hoy esta llamada la hace nuestra consola; las claves de API para tus propios sistemas están en la hoja de ruta.</p>
+          <p>Una sola llamada crea una propuesta de pago: el plano de control la valida, construye la transacción, la explica y abre una ronda de firmas para tus aprobadores. Esta llamada la hace nuestra consola, y también pueden hacerla tus propios sistemas con una clave de API. Una clave propone y lee pagos; nunca puede firmar, aprobar ni enviar uno. Los webhooks firmados avisan a tu servidor cuando un pago avanza.</p>
         </div>
         <ul>
           <li>{{icon:layers}}<span>Una API versionada: la misma que usan nuestra consola y nuestra página de firma.</span></li>
           <li>{{icon:check}}<span>Cada propuesta de pago lleva una clave de idempotencia, así que una solicitud reintentada devuelve la propuesta original en lugar de crear un segundo pago.</span></li>
-          <li>{{icon:file-search}}<span>Prueba el decodificador que hay detrás de cada explicación en el <a class="link-arrow" href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer público (en inglés) {{icon:arrow-up-right}}</a>. Planeamos publicar su código fuente con licencia Apache-2.0.</span></li>
+          <li>{{icon:file-search}}<span>Prueba el decodificador que hay detrás de cada explicación en el <a class="link-arrow" href="{{EXPLAINER_URL}}" hreflang="en">Transaction Explainer público (en inglés) {{icon:arrow-up-right}}</a>. Su código fuente es público, con licencia Apache-2.0.</span></li>
         </ul>
         <div class="cta-row">
           <a class="btn btn-primary" href="{{CONTACT_HREF}}" data-placeholder="{{CONTACT_PLACEHOLDER}}">Contactar al equipo {{icon:arrow-right}}</a>
           <a class="btn" href="{{HOW_URL}}" hreflang="en">Cómo funciona {{icon:arrow-up-right}}</a>
         </div>
-        <p class="placeholder-note">Vista previa de la API v1 tal como la usa nuestra consola. Las claves de API y la documentación pública aún no están disponibles. &ldquo;Cómo funciona&rdquo; y la demo están en inglés.</p>
+        <p class="placeholder-note">API v1, en testnet. Las claves de API, los webhooks firmados, la referencia de la API y un SDK de TypeScript están en el <a href="https://github.com/academiaseul/stellaros/blob/main/docs/API_KEYS.md" hreflang="en">repositorio público</a>. Todavía no hay un servicio alojado: el servidor lo ejecutas tú. El repositorio, &ldquo;Cómo funciona&rdquo; y la demo están en inglés.</p>
       </div>
       <div class="code">
         <div class="code-bar"><span>POST /v1/orgs/:orgId/proposals</span><button class="copy-btn" type="button" data-copy="code-request" aria-label="Copiar la solicitud">Copiar solicitud</button><span class="sr" role="status" id="copy-status"></span></div>
 <pre id="code-sample" tabindex="0" role="region" aria-label="Ejemplo de solicitud y respuesta de la API"><code id="code-request"><span class="c"># Forma de la solicitud en la API v1 (testnet).</span>
-<span class="c"># Hoy esta llamada la hace nuestra consola;</span>
-<span class="c"># las claves de API de servidor están en la hoja de ruta.</span>
+<span class="c"># Esta llamada la hace nuestra consola; tus</span>
+<span class="c"># sistemas la hacen con una clave de API.</span>
 curl -X POST "$API/v1/orgs/$ORG/proposals" \
+  -H <span class="s">"authorization: Bearer $API_KEY"</span> \
   -H <span class="s">'content-type: application/json'</span> \
   -H <span class="s">"idempotency-key: $(uuidgen)"</span> \
   -d <span class="s">'{

@@ -471,7 +471,7 @@ section.block { padding-block: var(--section); }
 .faq-list details[open] summary .icon { transform: rotate(45deg); }
 .faq-a { padding: 0 22px 20px; }
 .faq-a p { color: var(--fg-2); font-size: 15px; max-width: 42em; }
-.faq-a a, .team-facts a { color: var(--signal); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(143, 214, 255, 0.55); }
+.faq-a a, .team-facts a, .placeholder-note a { color: var(--signal); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: rgba(143, 214, 255, 0.55); }
 
 /* who's building this */
 .team { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: var(--s-8); align-items: start; }

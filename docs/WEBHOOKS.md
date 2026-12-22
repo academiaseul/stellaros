@@ -127,7 +127,7 @@ The server's own version of this check, `verifyWebhookSignature` in `apps/api/sr
 
 ## Limits of this version
 
-- The pilot server runs on a free plan that sleeps when nobody visits it. While it sleeps nothing is sent; deliveries go out when it wakes.
+- A server on a free hosting plan that sleeps when nobody visits it sends nothing while it sleeps; deliveries go out when it wakes.
 - Webhooks are on only when the server has a `WEBHOOK_SIGNING_KEY` (see the top of `apps/api/src/server.ts`). Changing that key changes every address's secret.
 - The console's Developers screen (owners and admins) adds, tests, deletes and lists addresses, replaces a secret and shows the latest deliveries; the same routes can be called from a console session.
 - For local development, `npm run demo -w @stellaros/api` accepts `http://127.0.0.1` and `http://localhost` addresses. The production server never does.
