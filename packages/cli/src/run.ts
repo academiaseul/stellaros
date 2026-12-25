@@ -11,7 +11,7 @@
  * terminal or add lines of its own.
  */
 import { parseArgs } from 'node:util';
-import { assetLabel, explain, explanationHash, ExplainError, type Explanation, type Severity } from '@stellaros/explainer';
+import { assetLabel, explain, explanationHash, ExplainError, type Explanation, type EscrowTerms, type Severity } from '@stellaros/explainer';
 import {
   accountVerdict,
   tickersIn,
@@ -198,6 +198,41 @@ const LABEL: Record<Severity, string> = { danger: 'DANGER', caution: 'CHECK', in
 const factLines = (facts: readonly Fact[], indent = '  ') => facts.map((f) => `${indent}[${LABEL[f.severity]}] ${f.text}`);
 const utc = (unixSeconds: number) => `${new Date(unixSeconds * 1000).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 
+/** Free text from the transaction, in quotes (quotes and backslashes inside it escaped), so that it cannot pass for a decoded fact on the same line. */
+const quoted = (s: string) => `"${visible(s.replace(/[\\"]/g, (c) => `\\${c}`))}"`;
+
+/** Escrow terms as text lines, indented to fit under an operation summary. */
+const escrowLines = (t: EscrowTerms): string[] => {
+  const lines: string[] = [];
+  const p = (s: string) => lines.push(`     ${visible(s)}`);
+  p(`Escrow: ${quoted(t.title)} (${t.kind} escrow, ${t.version})`);
+  if (t.state.length) p(`State: already ${t.state.join(' and ')}`);
+  p(`Engagement ID: ${quoted(t.engagementId)}`);
+  if (t.description) p(`Description: ${quoted(t.description)}`);
+  if (t.total !== undefined) p(t.kind === 'single-release' ? `Amount: ${t.total}` : `Total of the milestones: ${t.total}`);
+  p(`Token: ${t.tokenName ? `${t.tokenName}, contract ${t.token}` : `contract ${t.token} (not named offline: amounts are in its smallest unit)`}`);
+  if (t.roles.receiver) p(`Receiver: ${t.roles.receiver}`);
+  p(`${t.roles.approvers.length === 1 ? 'Approver' : 'Approvers'}: ${t.roles.approvers.length ? t.roles.approvers.join(', ') : 'none'}`);
+  p(`${t.roles.serviceProviders.length === 1 ? 'Service provider' : 'Service providers'}: ${t.roles.serviceProviders.length ? t.roles.serviceProviders.join(', ') : 'none'}`);
+  p(`${t.roles.releaseSigners.length === 1 ? 'Release signer' : 'Release signers (any one can release)'}: ${t.roles.releaseSigners.length ? t.roles.releaseSigners.join(', ') : 'none'}`);
+  p(`${t.roles.disputeResolvers.length === 1 ? 'Dispute resolver (decides disputed payouts)' : 'Dispute resolvers (any one decides disputed payouts)'}: ${t.roles.disputeResolvers.length ? t.roles.disputeResolvers.join(', ') : 'none'}`);
+  p(`${t.version === 'v1' ? 'Platform (can change the terms)' : 'Platform'}: ${t.roles.platform}`);
+  p(`Platform fee: ${t.platformFee}`);
+  if (t.roles.admin) p(`Admin (can change the terms and milestones): ${t.roles.admin}`);
+  if (t.roles.observers && t.roles.observers.length) p(`Observers: ${t.roles.observers.join(', ')}`);
+  if (t.milestonesKept) p('Milestones stay as stored: this call cannot change them');
+  t.milestones.forEach((m, i) => {
+    const parts: string[] = [];
+    parts.push(quoted(m.description));
+    if (m.amount && m.receiver) parts.push(`${m.amount} to ${m.receiver}`);
+    if (m.approvalsNeeded !== undefined) parts.push(`needs ${m.approvalsNeeded} of ${t.roles.approvers.length} approvals`);
+    if (m.state.length) parts.push(`already ${m.state.join(' and ')}`);
+    p(`Milestone #${i}: ${parts.join(' · ')}`);
+  });
+  if (t.receiverMemo) p(`Receiver memo: ${visible(String(t.receiverMemo))} (recorded only: the escrow's payments carry no memo)`);
+  return lines;
+};
+
 interface Priced {
   report: PriceReport;
   guard: PriceGuard;
@@ -229,7 +264,8 @@ function transactionText(e: Explanation, v: ReturnType<typeof verdictFor>, input
   for (const op of e.operations) {
     out.push(`  ${op.index + 1}. ${op.summary}`);
     out.push(`     ${op.threshold} threshold${op.fullyExplained ? '' : ' · PARTIALLY EXPLAINED'}`);
-    if (op.fields.escrow || (Array.isArray(op.fields.auth) && op.fields.auth.length)) out.push('     The escrow terms and authorisation entries of this call are listed in the --json output.');
+    if (op.fields.escrow) out.push(...escrowLines(op.fields.escrow as EscrowTerms));
+    if (Array.isArray(op.fields.auth) && op.fields.auth.length) out.push('     The authorisation entries of this call are listed in the --json output.');
   }
 
   out.push('', 'Who must sign');
