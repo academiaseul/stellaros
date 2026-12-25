@@ -544,6 +544,11 @@ describe('hostile text cannot reach the terminal', () => {
     expect(JSON.parse(r.stdout).explanation.envelope.memo.value).toBe('a\x1b\n‮\u009b​');
     expect(safeJson({ tag: '\u{e0001}' })).toBe('{"tag":"\\udb40\\udc01"}');
     expect(JSON.parse(safeJson({ tag: '\u{e0001}' })).tag).toBe('\u{e0001}');
+    // Characters that show nothing but are not control or format characters, and unusual spaces.
+    const blank = 'a\u3164b\u034fc\u00a0d';
+    expect(safeJson({ memo: blank })).toBe('{"memo":"a\\u3164b\\u034fc\\u00a0d"}');
+    expect(JSON.parse(safeJson({ memo: blank })).memo).toBe(blank);
+    expect((await run([tx([pay()], { memo: blank }).xdr], io(offline()))).stdout).toContain('Memo: text: a\\u{3164}b\\u{34f}c\\u{a0}d');
   });
   it('the test text really is unsafe when printed as it is', () => {
     expect(unsafe.test(nasty)).toBe(true);
