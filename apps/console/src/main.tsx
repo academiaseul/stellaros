@@ -4,6 +4,7 @@
  * Signing never happens here. "Review and sign" opens the separate signing origin with a
  * one-round, 15-minute ticket in the URL fragment.
  */
+import './safe-text.js';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ApiError, api, short, when } from './api.js';

@@ -82,12 +82,9 @@ Each one is small, has a clear end, and touches few files. Take one, in any orde
 
 | # | Task | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | An account merged into itself is malformed and fails on the network. Add a danger finding for it. | `packages/lookup/src/accounts.ts` (search `accountMerge`), test in `packages/lookup/test/accounts.test.ts` | A new test shows the finding; `check` passes |
 | 2 | For a transaction already on the ledger, a warning that exists only because of today's account state (for example `DESTINATION_NOT_FOUND`) should be labelled as today's state, like the account-check findings are. | `packages/lookup/src/verdict.ts` (`TODAY`, `asToday`) | A test with a recorded, successful payment to a since-closed account shows the label |
-| 3 | The look-alike check matches the exact code only. Decide with a person whether near codes (`USDC0`, `USDС` with a Cyrillic letter) should be flagged, then implement it for mixed-script codes. | `packages/lookup/src/assets.ts` | Tests for both a flagged and an unflagged code |
 | 4 | Add golden examples for operation types the corpus lacks. List the types in `corpus/`, compare with the operation builders in the Stellar SDK, add one example per missing type. | `packages/explainer/corpus/`, `packages/explainer/test/corpus.test.ts` | Each new example is reviewed by reading its explanation |
 | 5 | `--json` output has no schema file. Write a JSON Schema for it and a test that validates real outputs against it (by hand, no new dependency). | `packages/cli/` | Schema file, test, a README line |
-| 6 | The human output of the command does not print escrow terms. Print them for Trustless Work escrow calls, from the structured explanation. | `packages/cli/src/run.ts`; see how `apps/explain-web/src/client.ts` shows them | A test with the escrow example; values pass through `visible()` |
 | 7 | README check: for every sentence in "Account checks" and "Command line", find the code or test that makes it true. Report any that is not; fix the sentence, not the code, unless a person says otherwise. | `README.md` | A pull request listing each sentence checked |
 
 Not for an agent working alone: anything that changes the two-server rule, the verdict levels, the Content Security Policy, or what the page sends over the network. Propose those in an issue first.

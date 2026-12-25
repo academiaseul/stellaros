@@ -7,6 +7,7 @@
  * Every request from the console or the signing page comes here (frame-prelude.ts) and goes on to
  * the backend in a worker. Nothing leaves the browser.
  */
+import '../../console/src/safe-text.js'; // the same filter as the console, for every text the shell shows
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { keyRegistrationMessage } from '@stellaros/kernel';

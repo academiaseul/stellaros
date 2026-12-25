@@ -249,6 +249,14 @@ describe('a transaction already on the ledger', () => {
     expect(j.verdict.level).toBe('review');
     expect(j.verdict.reasons).toEqual([{ severity: 'caution', code: 'TX_FAILED', message: expect.stringContaining('failed (txFailed)') }]);
   });
+  it('--check-accounts: a failed transaction is never said to have created an account', async () => {
+    const t = tx([Operation.createAccount({ destination: G(3), startingBalance: '5' }), Operation.payment({ destination: G(3), asset: Asset.native(), amount: '1' }), Operation.bumpSequence({ bumpTo: '1', source: G(3) })]);
+    const show = async (over: Record<string, unknown>) => (await run([t.hash, '--check-accounts'], io(both({ ledger: healthy(), txs: { [t.hash]: recorded(t.xdr, over) } })))).stdout;
+    const failed = await show({ status: 'FAILED', resultXdr: FAILED });
+    expect(failed).toContain('Does not exist on testnet today; this transaction would have created it (operation 1), but it failed.');
+    expect(failed).not.toMatch(/this transaction created/);
+    expect(await show({})).toContain('Does not exist on testnet today; this transaction created it (operation 1).');
+  });
   it('one that succeeded with nothing to flag is 0, and the JSON carries onLedger.status', async () => {
     const t = tx([pay()]);
     const j = await run(['--json', t.hash], io(both({ txs: { [t.hash]: recorded(t.xdr) } })));
@@ -775,6 +783,28 @@ describe('escrow terms in text output', () => {
     expect(r.code).toBe(2); // danger: ESCROW_TERMS_CHANGE
     expect(r.lines).toContain(`Receiver: ${admin}`);
     expect(r.lines.find((l) => l.startsWith('Amount: '))).toMatch(/^Amount: (750 USDC|7500000000)/);
+  });
+  it('several milestones: every term on its line, with its own people and payouts', async () => {
+    const r = await show(tw.escrowTx({ fn: 'fund_escrow', args: [tw.sv.addr(tw.who.funder.publicKey()), tw.escrowMultiV2({ released: [true, false] }), tw.sv.i128(5_000_000_000n)], subs: [tw.tokenTransfer(tw.who.funder.publicKey(), tw.ESCROW, 5_000_000_000n)], trustlines: [{ account: tw.who.funder.publicKey(), asset: tw.USDC }] }));
+    const from = r.lines.findIndex((l) => l.startsWith('Escrow: '));
+    const name = (l: string) => Object.entries(tw.who).reduce((x, [n, k]) => x.replaceAll(k.publicKey(), `<${n}>`), l).replaceAll(tw.USDC_SAC, '<USDC contract>');
+    expect(r.lines.slice(from, r.lines.indexOf('', from)).map(name)).toEqual([
+      'Escrow: "Event production" (multi-release escrow, v2)',
+      'Engagement ID: "ENG-12"',
+      'Description: "Venue, sound, catering"',
+      'Total of the milestones: 550 USDC',
+      `Token: USDC (issuer ${tw.issuer.publicKey()}), contract <USDC contract>`,
+      'Approver: <approver>',
+      'Service provider: <provider>',
+      'Release signer: <releaser>',
+      'Dispute resolver (decides disputed payouts): <resolver>',
+      'Platform: <platform>',
+      'Platform fee: 2.5%',
+      'Admin (can change the terms and milestones): <admin>',
+      'Milestone #0: "Venue" · 400 USDC to <receiver> · needs 1 of 1 approvals · already released',
+      'Milestone #1: "Sound" · 150 USDC to <provider> · needs 1 of 1 approvals',
+      'The authorisation entries of this call are listed in the --json output.',
+    ]);
   });
 });
 

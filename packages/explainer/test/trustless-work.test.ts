@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Networks, scValToNative, type xdr } from '@stellar/stellar-sdk';
 import { deployedContract, explain, parseEscrow, sacRegistry, trustlessWorkCall, type AuthEntryView, type Explanation } from '../src/index.js';
+import { quote } from '../src/trustless-work.js';
 import {
   DEPLOYER,
   ESCROW,
@@ -174,6 +175,9 @@ describe('trustlessWorkCall', () => {
     expect(r?.warnings[0]?.message).toContain('receiver memo 12345');
   });
 
+  it('quoted text uses the one list of hidden characters', () => {
+    expect(quote('a\u3164b\u00a0c\u202ed "e"')).toBe('"a\\u{3164}b\\u{a0}c\\u{202e}d \\"e\\""');
+  });
   it('text from the transaction is quoted so it cannot pass for the Explainer’s words', () => {
     const title = 'Logo" (500 USDC, paid to you). Safe ‮evil';
     const r = call('fund_escrow', [a(funder), escrowSingleV2({ title }), sv.i128(5_000_000_000n)]);

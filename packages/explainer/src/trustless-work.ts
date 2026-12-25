@@ -18,6 +18,7 @@
  */
 import { Address, StrKey, hash, nativeToScVal } from '@stellar/stellar-sdk';
 import { formatClassic } from '@stellaros/money';
+import { visible } from './text.js';
 import type { AssetView, Warning } from './types.js';
 
 /** Contract ID → asset, for token contracts the Explainer can name (see sacRegistry). */
@@ -198,9 +199,6 @@ function percent(bps: number): string {
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 const milestoneList = (ix: number[]) => `${plural(ix.length, 'milestone')} ${ix.map((i) => `#${i}`).join(', ')}`;
 
-/** Control, formatting (including text-direction) and line-separator characters. */
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-
 /**
  * Text from the transaction (titles, statuses, reasons), quoted so that it cannot pass for the
  * Explainer's own words: quotes and backslashes are escaped, invisible and direction-changing
@@ -209,7 +207,7 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 export function quote(s: string): string {
   const chars = [...s];
   const cut = chars.length > 120 ? `${chars.slice(0, 117).join('')}...` : s;
-  return `"${cut.replace(/[\\"]/g, (c) => `\\${c}`).replace(INVISIBLE, (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`)}"`;
+  return `"${visible(cut.replace(/[\\"]/g, (c) => `\\${c}`))}"`;
 }
 
 function versionOf(v: Obj): Version | undefined {
