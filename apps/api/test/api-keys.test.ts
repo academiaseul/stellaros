@@ -452,3 +452,55 @@ describe('review findings (21 December 2026): each of these was possible before 
     expect((await propose(k.key, 'refused-over-limit')).statusCode).toBe(429);
   });
 });
+
+describe('a payment amount is a decimal string, never a JSON number', () => {
+  const body = (amount: unknown) => ({ walletId: walletA, destination: payee.publicKey(), asset: { code: 'XLM' }, amount, memo: 'INV-42' });
+  const asKey = (key: string, idem: string, amount: unknown) =>
+    app.inject({ method: 'POST', url: `/v1/orgs/${org}/proposals`, headers: { ...bearer(key), 'idempotency-key': idem }, payload: body(amount) });
+  const asSession = (cookie: string, idem: string, amount: unknown) =>
+    app.inject({ method: 'POST', url: `/v1/orgs/${org}/proposals`, headers: { cookie, origin: CONSOLE, 'idempotency-key': idem }, payload: body(amount) });
+
+  it('refuses a JSON number with 400 for an API key and for a signed-in person, and creates nothing', async () => {
+    const { key } = await newKey();
+    const cy = await login('cy@acme.test');
+    for (const amount of [250, 12.5, 0.1, 1e21, null, true, ['250'], { value: '250' }]) {
+      for (const r of [await asKey(key, 'invoice-number-0001', amount), await asSession(cy, 'invoice-number-0002', amount)]) {
+        expect(r.statusCode, JSON.stringify(amount)).toBe(400);
+        expect(code(r)).toBe('BAD_REQUEST');
+        expect(r.json().error.message).toMatch(/^body\/amount must be a string, not /);
+      }
+    }
+    expect((await asKey(key, 'invoice-number-0001', 250)).json().error.message).toBe('body/amount must be a string, not a number');
+    expect((await db.query('SELECT 1 FROM proposals')).rows).toHaveLength(0);
+  });
+
+  it('still accepts the same amount as a decimal string with 201, from both callers', async () => {
+    const { key } = await newKey();
+    const byKey = await asKey(key, 'invoice-string-0001', '250');
+    expect(byKey.statusCode).toBe(201);
+    // One open payment per vault at a time, so the signed-in person pays from the other vault.
+    const bySession = await app.inject({
+      method: 'POST',
+      url: `/v1/orgs/${org}/proposals`,
+      headers: { cookie: await login('cy@acme.test'), origin: CONSOLE, 'idempotency-key': 'invoice-string-0002' },
+      payload: { ...body('12.5'), walletId: walletB },
+    });
+    expect(bySession.statusCode).toBe(201);
+    expect((await db.query('SELECT 1 FROM proposals')).rows).toHaveLength(2);
+  });
+
+  it('checks every typed field of a JSON body as it was sent, and still converts query strings', async () => {
+    const { key } = await newKey();
+    const send = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: `/v1/orgs/${org}/proposals`, headers: { ...bearer(key), 'idempotency-key': 'invoice-types-0001' }, payload });
+    const memo = await send({ ...body('3'), memo: 42 });
+    expect(memo.statusCode).toBe(400);
+    expect(memo.json().error.message).toBe('body/memo must be a string, not a number');
+    const asset = await send({ ...body('3'), asset: { code: 123 } });
+    expect(asset.json().error.message).toBe('body/asset/code must be a string, not a number');
+    const scopes = await createKey(await login('cy@acme.test'), { name: 'x', scopes: 'read' });
+    expect(scopes.statusCode).toBe(400);
+    expect(scopes.json().error.message).toBe('body/scopes must be an array, not a string');
+    // Everything in a URL is text, so `limit=1` is still read as the integer 1.
+    expect((await app.inject({ method: 'GET', url: `/v1/orgs/${org}/proposals?limit=1`, headers: bearer(key) })).statusCode).toBe(200);
+  });
+});

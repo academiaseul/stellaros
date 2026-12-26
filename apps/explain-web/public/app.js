@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 
 // The same list as UNSAFE_TEXT in packages/lookup/src/text.ts (a test compares them): control,
 // invisible and direction-changing characters are shown as their code, e.g. \u{202e}.
-const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}\u{a0}\u{1680}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]/gu;
 const visible = (s) => String(s).replace(UNSAFE_TEXT, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
 // Indented JSON: the line breaks of the indentation stay, anything else unsafe becomes \uXXXX.
 const rawJson = (value) =>

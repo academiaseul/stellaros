@@ -528,7 +528,7 @@ function assetChecks(
     if (ctx.assets) warn('ASSET_UNKNOWN', 'caution', `${assetLabel(asset)} is not in the asset registry; verify the issuer.`);
     return;
   }
-  if (snap.lookalikeOf) warn('ASSET_LOOKALIKE', 'danger', `${assetLabel(asset)} looks like ${snap.lookalikeOf} but has a different issuer.`);
+  if (snap.lookalikeOf) warn('ASSET_LOOKALIKE', 'danger', `${assetLabel(asset)} looks like ${snap.lookalikeOf} but has a different ${snap.differs === 'both' ? 'code and issuer' : (snap.differs ?? 'issuer')}.`);
   else if (snap.verified === false) warn('ASSET_UNVERIFIED', 'caution', `${assetLabel(asset)} has not been verified against its issuer's home domain.`);
   if (snap.flags?.authClawbackEnabled) warn('ASSET_CLAWBACK_ENABLED', 'caution', `The issuer of ${asset.code} can claw back (take back) this asset.`);
   if (snap.flags?.authRevocable) warn('ASSET_REVOCABLE', 'caution', `The issuer of ${asset.code} can freeze holders' balances.`);

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Account, Asset, Keypair, Memo, Networks, Operation, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { accountKey, CIRCLE_USDC, trustlineKey, type Fetch } from '@stellaros/lookup';
 import { both as bothOracles, oracleServer, type History } from '../../lookup/test/price-fakes.js';
+import * as tw from '../../explainer/test/tw-fixtures.js';
 import { HELP, run, safeJson, VERSION, type RunIO } from '../src/run.js';
 
 const kp = (n: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n));
@@ -247,6 +248,14 @@ describe('a transaction already on the ledger', () => {
     expect(j.onLedger).toMatchObject({ status: 'FAILED', resultCode: 'txFailed' });
     expect(j.verdict.level).toBe('review');
     expect(j.verdict.reasons).toEqual([{ severity: 'caution', code: 'TX_FAILED', message: expect.stringContaining('failed (txFailed)') }]);
+  });
+  it('--check-accounts: a failed transaction is never said to have created an account', async () => {
+    const t = tx([Operation.createAccount({ destination: G(3), startingBalance: '5' }), Operation.payment({ destination: G(3), asset: Asset.native(), amount: '1' }), Operation.bumpSequence({ bumpTo: '1', source: G(3) })]);
+    const show = async (over: Record<string, unknown>) => (await run([t.hash, '--check-accounts'], io(both({ ledger: healthy(), txs: { [t.hash]: recorded(t.xdr, over) } })))).stdout;
+    const failed = await show({ status: 'FAILED', resultXdr: FAILED });
+    expect(failed).toContain('Does not exist on testnet today; this transaction would have created it (operation 1), but it failed.');
+    expect(failed).not.toMatch(/this transaction created/);
+    expect(await show({})).toContain('Does not exist on testnet today; this transaction created it (operation 1).');
   });
   it('one that succeeded with nothing to flag is 0, and the JSON carries onLedger.status', async () => {
     const t = tx([pay()]);
@@ -544,6 +553,11 @@ describe('hostile text cannot reach the terminal', () => {
     expect(JSON.parse(r.stdout).explanation.envelope.memo.value).toBe('a\x1b\n‮\u009b​');
     expect(safeJson({ tag: '\u{e0001}' })).toBe('{"tag":"\\udb40\\udc01"}');
     expect(JSON.parse(safeJson({ tag: '\u{e0001}' })).tag).toBe('\u{e0001}');
+    // Characters that show nothing but are not control or format characters, and unusual spaces.
+    const blank = 'a\u3164b\u034fc\u00a0d';
+    expect(safeJson({ memo: blank })).toBe('{"memo":"a\\u3164b\\u034fc\\u00a0d"}');
+    expect(JSON.parse(safeJson({ memo: blank })).memo).toBe(blank);
+    expect((await run([tx([pay()], { memo: blank }).xdr], io(offline()))).stdout).toContain('Memo: text: a\\u{3164}b\\u{34f}c\\u{a0}d');
   });
   it('the test text really is unsafe when printed as it is', () => {
     expect(unsafe.test(nasty)).toBe(true);
@@ -733,6 +747,64 @@ describe('--prices', () => {
     expect(HELP).toContain('the servers see your IP address and those asset names,\n                             not the amounts, the accounts or the transaction itself.');
     expect(HELP).toContain('numbers are estimates from oracle prices at the time printed,\n                             not quotes.');
     expect(HELP).toContain('prices   rpc.lightsail.network, soroban-rpc.mainnet.stellar.gateway.fm (mainnet)');
+  });
+});
+
+describe('escrow terms in text output', () => {
+  const show = async (t: { toXDR(): string }) => {
+    const r = await run([t.toXDR()], io(offline(), { now: () => tw.NOW }));
+    return { code: r.code, lines: r.stdout.split('\n').map((l) => l.trim()), stdout: r.stdout };
+  };
+  const fund = (over: Parameters<typeof tw.escrowSingleV2>[0] = {}) =>
+    tw.escrowTx({
+      fn: 'fund_escrow',
+      args: [tw.sv.addr(tw.who.funder.publicKey()), tw.escrowSingleV2(over), tw.sv.i128(5_000_000_000n)],
+      subs: [tw.tokenTransfer(tw.who.funder.publicKey(), tw.ESCROW, 5_000_000_000n)],
+      trustlines: [{ account: tw.who.funder.publicKey(), asset: tw.USDC }],
+    });
+  it('prints each term on its own line, free text in quotes and hidden characters as codes', async () => {
+    const r = await show(fund());
+    expect(r.code).toBe(1); // caution: CONTRACT_INTERFACE_ONLY
+    expect(r.stdout).not.toContain('The escrow terms');
+    expect(r.lines).toEqual(expect.arrayContaining(['Escrow: "Logo design" (single-release escrow, v2)', 'Engagement ID: "ENG-42"', 'Description: "Three logo concepts and one revision"', `Receiver: ${tw.who.receiver.publicKey()}`, 'Platform fee: 1.5%']));
+    expect(r.lines.find((l) => l.startsWith('Amount: '))).toMatch(/^Amount: 500 USDC/);
+    expect(r.lines.find((l) => l.startsWith('Milestone #1: '))).toMatch(/^Milestone #1: "Final files" · needs /);
+    // A title and a milestone that try to pass for decoded facts, with a hidden character and a forged line.
+    const forged = 'Final files" · 900 USDC to G\u202e\nVERDICT: CLEAR';
+    const bad = await show(fund({ title: forged, milestone: forged }));
+    const shown = '"Final files\\" · 900 USDC to G\\u{202e}\\u{a}VERDICT: CLEAR"';
+    expect(bad.lines).toContain(`Escrow: ${shown} (single-release escrow, v2)`);
+    expect(bad.lines.find((l) => l.startsWith('Milestone #1: '))!.startsWith(`Milestone #1: ${shown} · needs `)).toBe(true);
+    expect(bad.lines.filter((l) => l.startsWith('VERDICT:'))).toHaveLength(1);
+  });
+  it('a call that changes the terms: the new amount and receiver are the ones printed', async () => {
+    const admin = tw.who.admin.publicKey();
+    const r = await show(tw.escrowTx({ fn: 'update_escrow', source: tw.who.admin, args: [tw.sv.addr(admin), tw.escrowSingleV2({ receiver: admin, amount: 7_500_000_000n })] }));
+    expect(r.code).toBe(2); // danger: ESCROW_TERMS_CHANGE
+    expect(r.lines).toContain(`Receiver: ${admin}`);
+    expect(r.lines.find((l) => l.startsWith('Amount: '))).toMatch(/^Amount: (750 USDC|7500000000)/);
+  });
+  it('several milestones: every term on its line, with its own people and payouts', async () => {
+    const r = await show(tw.escrowTx({ fn: 'fund_escrow', args: [tw.sv.addr(tw.who.funder.publicKey()), tw.escrowMultiV2({ released: [true, false] }), tw.sv.i128(5_000_000_000n)], subs: [tw.tokenTransfer(tw.who.funder.publicKey(), tw.ESCROW, 5_000_000_000n)], trustlines: [{ account: tw.who.funder.publicKey(), asset: tw.USDC }] }));
+    const from = r.lines.findIndex((l) => l.startsWith('Escrow: '));
+    const name = (l: string) => Object.entries(tw.who).reduce((x, [n, k]) => x.replaceAll(k.publicKey(), `<${n}>`), l).replaceAll(tw.USDC_SAC, '<USDC contract>');
+    expect(r.lines.slice(from, r.lines.indexOf('', from)).map(name)).toEqual([
+      'Escrow: "Event production" (multi-release escrow, v2)',
+      'Engagement ID: "ENG-12"',
+      'Description: "Venue, sound, catering"',
+      'Total of the milestones: 550 USDC',
+      `Token: USDC (issuer ${tw.issuer.publicKey()}), contract <USDC contract>`,
+      'Approver: <approver>',
+      'Service provider: <provider>',
+      'Release signer: <releaser>',
+      'Dispute resolver (decides disputed payouts): <resolver>',
+      'Platform: <platform>',
+      'Platform fee: 2.5%',
+      'Admin (can change the terms and milestones): <admin>',
+      'Milestone #0: "Venue" · 400 USDC to <receiver> · needs 1 of 1 approvals · already released',
+      'Milestone #1: "Sound" · 150 USDC to <provider> · needs 1 of 1 approvals',
+      'The authorisation entries of this call are listed in the --json output.',
+    ]);
   });
 });
 

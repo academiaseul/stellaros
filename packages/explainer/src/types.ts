@@ -108,5 +108,7 @@ export interface AssetSnapshot {
   verified?: boolean;
   homeDomain?: string;
   lookalikeOf?: string;
+  /** What tells it apart from the asset it looks like. Without it, the issuer is said to differ. */
+  differs?: 'code' | 'issuer' | 'both';
   flags?: { authRequired?: boolean; authRevocable?: boolean; authClawbackEnabled?: boolean; authImmutable?: boolean };
 }
