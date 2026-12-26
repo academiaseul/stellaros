@@ -56,6 +56,37 @@ const UUID = new RegExp(uuid.pattern);
 const gkey = { type: 'string', pattern: '^G[A-Z2-7]{55}$' } as const;
 const amount = { type: 'string', pattern: '^(0|[1-9][0-9]*)(\\.[0-9]+)?$' } as const;
 
+const JSON_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array']);
+const jsonTypeOf = (v: unknown): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+/**
+ * The first value in a JSON body whose type is not the one its schema names, as a sentence for the
+ * caller ("body/amount must be a string, not a number"), or undefined when every type is right.
+ * Only types are looked at here; patterns, lengths and required fields stay with the validator.
+ */
+export function wrongJsonType(schema: unknown, value: unknown, path: string): string | undefined {
+  if (!schema || typeof schema !== 'object' || value === undefined) return undefined;
+  const s = schema as { type?: unknown; properties?: Record<string, unknown>; items?: unknown };
+  const got = jsonTypeOf(value);
+  if (typeof s.type === 'string' && JSON_TYPES.has(s.type)) {
+    const ok = s.type === 'integer' ? got === 'number' && Number.isInteger(value) : got === s.type;
+    if (!ok) return `${path} must be ${s.type === 'string' ? 'a string' : s.type === 'number' ? 'a number' : s.type === 'boolean' ? 'a boolean' : `an ${s.type}`}, not ${got === 'null' ? 'null' : got === 'array' || got === 'object' ? `an ${got}` : `a ${got}`}`;
+  }
+  if (got === 'object' && s.properties) {
+    for (const [name, sub] of Object.entries(s.properties)) {
+      if (!Object.hasOwn(value as object, name)) continue;
+      const wrong = wrongJsonType(sub, (value as Record<string, unknown>)[name], `${path}/${name}`);
+      if (wrong) return wrong;
+    }
+  }
+  if (got === 'array' && s.items) {
+    for (const [i, item] of (value as unknown[]).entries()) {
+      const wrong = wrongJsonType(s.items, item, `${path}/${i}`);
+      if (wrong) return wrong;
+    }
+  }
+  return undefined;
+}
+
 export function buildApp(service: KernelService, opts: AppOptions): FastifyInstance {
   if (opts.devAuth && process.env.NODE_ENV === 'production') throw new Error('development authentication cannot run in production');
   const app = Fastify({
@@ -76,6 +107,15 @@ export function buildApp(service: KernelService, opts: AppOptions): FastifyInsta
   // body fields are all optional (reject, cancel) does not refuse it.
   app.addHook('preValidation', async (req) => {
     if (req.method === 'POST' && req.body === undefined) req.body = {};
+  });
+  // A JSON body is checked as it was sent. The framework's validator would otherwise convert a value
+  // to the type the route asks for before checking it, so `"amount": 250` (a JSON number, which
+  // cannot hold money exactly) became the string "250" and was accepted. Query strings are still
+  // converted, because everything in a URL is text.
+  app.addHook('preValidation', async (req) => {
+    const schema = req.routeOptions.schema?.body;
+    const wrong = schema ? wrongJsonType(schema, req.body, 'body') : undefined;
+    if (wrong) throw new ServiceError('BAD_REQUEST', 400, wrong);
   });
   // The API reference is built from the routes as they are registered (openapi.ts).
   const routes = collectRoutes(app);

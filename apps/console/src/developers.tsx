@@ -9,6 +9,7 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { visible } from '@stellaros/explainer/text';
 import { ApiError, api, when } from './api.js';
 import { WEBHOOK_EVENT_NAMES as EVENTS } from './events.js';
 
@@ -116,7 +117,7 @@ function ApiKeys({ orgId, me }: { orgId: string; me: Who }) {
     }
   };
   const revoke = async (k: ApiKey) => {
-    if (!confirm(`Revoke the API key "${k.name}" (${k.prefix})? It stops working at once and cannot be turned back on.`)) return;
+    if (!confirm(visible(`Revoke the API key "${k.name}" (${k.prefix})? It stops working at once and cannot be turned back on.`))) return;
     setMsg(null);
     try {
       await api('POST', `/v1/orgs/${orgId}/api-keys/${k.id}/revoke`);

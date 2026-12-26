@@ -9,6 +9,7 @@
     "build": "tsx build.ts"
   },
   "dependencies": {
+    "@stellaros/explainer": "0.1.0",
     "esbuild": "0.28.2",
     "preact": "11.2.0",
     "tsx": "4.23.15"

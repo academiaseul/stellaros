@@ -13,6 +13,7 @@
 import { TransactionBuilder, Keypair, StrKey, type Transaction } from '@stellar/stellar-sdk';
 import { getNetwork, isConnected, requestAccess, signMessage, signTransaction } from '@stellar/freighter-api';
 import type { ExplainContext, Explanation, NetworkName } from '@stellaros/explainer';
+import { visible } from '@stellaros/explainer/text';
 import { checkRound } from './verify.js';
 import { planProblem, planRulesInWords, readSetupTransaction, setupPlanMismatch, type SetupPlanSigner } from './setup-check.js';
 import { createKey, ed25519Supported, loadKey, sep53SignInApp, signBytes, type InAppKey } from './inapp-key.js';
@@ -79,7 +80,8 @@ const $ = (id: string) => document.getElementById(id)!;
 function el(tag: string, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElement {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k === 'class' ? (n.className = v) : n.setAttribute(k, v);
-  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(k));
+  // Every text on this page passes here: a memo or a name cannot hide or reorder what is being signed.
+  for (const k of kids) n.append(k instanceof Node ? k : document.createTextNode(visible(k)));
   return n;
 }
 const status = (cls: 'ok' | 'stop' | 'info', text: string) => $('status').replaceChildren(el('div', { class: `banner ${cls}` }, text));

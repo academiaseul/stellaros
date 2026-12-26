@@ -126,7 +126,7 @@ export function escrowSingleV1(): xdr.ScVal {
 }
 
 export function escrowSingleV2(
-  over: { receiver?: string; amount?: bigint; title?: string; token?: string; released?: boolean; disputed?: boolean; resolved?: boolean; memo?: number } = {},
+  over: { receiver?: string; amount?: bigint; title?: string; milestone?: string; token?: string; released?: boolean; disputed?: boolean; resolved?: boolean; memo?: number } = {},
 ): xdr.ScVal {
   const milestone = (d: string) => sv.struct({ description: sv.str(d), status: sv.str('pending'), evidence: sv.str(''), approvals: approvalsV2() });
   return sv.struct({
@@ -136,7 +136,7 @@ export function escrowSingleV2(
     description: sv.str('Three logo concepts and one revision'),
     amount: sv.i128(over.amount ?? 5_000_000_000n),
     platform_fee: sv.u32(150),
-    milestones: sv.vec([milestone('Concepts'), milestone('Final files')]),
+    milestones: sv.vec([milestone('Concepts'), milestone(over.milestone ?? 'Final files')]),
     dispute: disputeV2({ disputed: over.disputed, resolved: over.resolved }),
     released: sv.bool(over.released ?? false),
     trustline: token(over.token),
