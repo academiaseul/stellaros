@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",
-    "@noble/hashes": "2.4.0",
+    "@noble/hashes": "2.5.1",
     "@stellar/stellar-sdk": "17.5.0",
     "@stellaros/audit": "0.1.0",
     "@stellaros/chain-stellar": "0.0.0",
