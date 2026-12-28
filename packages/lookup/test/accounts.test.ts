@@ -20,6 +20,11 @@ interface Acct {
   balance?: bigint;
   flags?: number;
   home?: string;
+  /** Entries that raise the reserve, XLM promised to open offers, and sponsored entries. */
+  subEntries?: number;
+  selling?: bigint;
+  sponsored?: number;
+  sponsoring?: number;
   thresholds?: [number, number, number, number];
   signers?: { key: xdr.SignerKey; weight: number }[];
 }
@@ -30,13 +35,23 @@ function accountEntry(g: string, a: Acct = {}): string {
       accountId: id(g),
       balance: a.balance ?? 1_000_0000000n,
       seqNum: a.seq ?? 100n,
-      numSubEntries: 0,
+      numSubEntries: a.subEntries ?? 0,
       inflationDest: null,
       flags: a.flags ?? 0,
       homeDomain: a.home ?? '',
       thresholds: Buffer.from(a.thresholds ?? [1, 0, 0, 0]),
       signers: (a.signers ?? []).map((s) => new xdr.Signer(s)),
-      ext: xdr.AccountEntryExt.v0(),
+      ext:
+        a.selling === undefined && a.sponsored === undefined && a.sponsoring === undefined
+          ? xdr.AccountEntryExt.v0()
+          : xdr.AccountEntryExt.v1(
+              new xdr.AccountEntryExtensionV1({
+                liabilities: new xdr.Liabilities({ buying: 0n, selling: a.selling ?? 0n }),
+                ext: xdr.AccountEntryExtensionV1Ext.v2(
+                  new xdr.AccountEntryExtensionV2({ numSponsored: a.sponsored ?? 0, numSponsoring: a.sponsoring ?? 0, signerSponsoringIDs: [], ext: xdr.AccountEntryExtensionV2Ext.v0() } as never),
+                ),
+              } as never),
+            ),
     } as never),
   ).toXDR('base64');
 }
@@ -991,5 +1006,80 @@ describe('checking the accounts of a transaction', () => {
       expect(c.signing.map((a) => [a.address, a.role])).toEqual([[G(1), 'signs and pays the fee']]);
       expect(signingLine(c.signing[0]!, 'testnet')).toMatch(/^Signs for this transaction and pays its fee \(fee-bump\)\./);
     });
+  });
+});
+
+describe('XLM the sender does not have', () => {
+  const xlm = (amount: string, to = 2, source?: string) => Operation.payment({ destination: G(to), asset: Asset.native(), amount, ...(source ? { source } : {}) });
+  const usd = Operation.payment({ destination: G(2), asset: USD(5), amount: '1' });
+  /** G(1) holds 10 XLM: 9 can be sent, 1 is the reserve. */
+  const run = async (ops: xdr.Operation[], from: Acct = {}, recorded?: 'SUCCESS' | 'FAILED') => {
+    const ledger = {
+      [accountKey(G(1))]: accountEntry(G(1), { balance: 10_0000000n, ...from }),
+      [accountKey(G(2))]: accountEntry(G(2)),
+      [accountKey(G(3))]: accountEntry(G(3)),
+      [accountKey(G(5))]: accountEntry(G(5)),
+      [trustlineKey(G(2), 'USD', G(5))]: trustlineEntry(G(2), 'USD', G(5)),
+    };
+    const x = txXdr('100', ops);
+    const c = await checkAccounts(explain({ xdr: x, network: 'testnet' }), 'testnet', { fetch: both(ledger), servers, ...(recorded ? { recorded } : {}) });
+    return { short: c.findings.filter((f) => f.text.includes('can send at most')), verdict: verdictFor(explain({ xdr: x, network: 'testnet', context: c.context }), { checks: c }).level };
+  };
+  const none = async (...a: Parameters<typeof run>) => expect((await run(...a)).short).toEqual([]);
+  const at = async (max: string, ...a: Parameters<typeof run>) => {
+    const { short } = await run(...a);
+    expect(short).toHaveLength(1);
+    expect(short[0]!.severity).toBe('danger');
+    expect(short[0]!.text).toContain(`can send at most ${max} XLM now`);
+    return short[0]!.text;
+  };
+
+  it('a payment above what can be sent is a danger and blocks; one that fits is not flagged', async () => {
+    expect(await at('9', [xlm('5000')])).toBe(
+      `Operation 1 sends 5000 XLM from ${G(1)}, which can send at most 9 XLM now (balance 10 XLM; 1 XLM is held back as reserve or for its open offers): the transaction will fail unless more XLM arrives or is freed first.`,
+    );
+    expect((await run([xlm('5000')])).verdict).toBe('block');
+    expect((await run([xlm('9')])).verdict).toBe('review'); // only because these test transactions never expire
+    await none([xlm('9')]);
+    await at('9', [xlm('9.0000001')]);
+  });
+  it('counts the reserve of other entries, sponsorship and open offers', async () => {
+    await at('7.5', [xlm('8')], { subEntries: 3 });
+    await at('6', [xlm('8')], { selling: 3_0000000n });
+    await at('8', [xlm('9')], { sponsoring: 2 });
+    await none([xlm('10')], { sponsored: 2 });
+    await at('0', [xlm('1')], { balance: 5000000n });
+  });
+  it('adds up several payments and new accounts, and names the one that does not fit', async () => {
+    expect(await at('4', [xlm('5'), usd, xlm('5', 3)])).toContain('Operation 3 sends 5 XLM');
+    expect(await at('4', [xlm('5'), Operation.createAccount({ destination: G(9), startingBalance: '5' })])).toContain('Operation 2 sends 5 XLM');
+    await none([xlm('5'), xlm('4', 3)]);
+  });
+  it('checks the account an operation sends from, and counts XLM an earlier operation pays in', async () => {
+    expect(await at('9', [usd, xlm('9.5')])).toContain(`from ${G(1)}`);
+    await none([xlm('500', 1, G(3)), xlm('400')]);
+    await at('9', [xlm('400'), xlm('500', 1, G(3))]);
+    expect(await at('999', [xlm('2000', 2, G(3))])).toContain(`from ${G(3)}`);
+  });
+  it('says nothing when the balance is not certain', async () => {
+    await none([Operation.manageSellOffer({ selling: USD(5), buying: Asset.native(), amount: '1', price: '1' }), xlm('5000')]);
+    await none([Operation.claimClaimableBalance({ balanceId: `00000000${'ab'.repeat(32)}` }), xlm('5000')]);
+    await none([xlm('5000', 1)]); // to itself: nothing moves
+    // Removing a trustline can free reserve, so the whole balance counts, and no more than that.
+    await none([Operation.changeTrust({ asset: USD(5), limit: '0' }), xlm('10')]);
+    await at('10', [Operation.changeTrust({ asset: USD(5), limit: '0' }), xlm('11')]);
+  });
+  it('amounts and balances of zero are read, not refused', async () => {
+    // The usual way to open an account for someone else: the sponsor pays the reserve, so it starts with 0 XLM.
+    await none([Operation.beginSponsoringFutureReserves({ sponsoredId: G(9) }), Operation.createAccount({ destination: G(9), startingBalance: '0' }), Operation.endSponsoringFutureReserves({ source: G(9) })]);
+    await none([usd], { balance: 0n, sponsored: 2 });
+    await at('0', [xlm('4')], { balance: 0n, sponsored: 2 });
+    // Paid in by the first operation, sent on by the second.
+    await none([xlm('5', 1, G(3)), xlm('4')], { balance: 0n, sponsored: 2 });
+    await at('5', [xlm('5', 1, G(3)), xlm('6')], { balance: 0n, sponsored: 2 });
+  });
+  it("says nothing about a transaction already on the ledger: the balance read is today's", async () => {
+    await none([xlm('5000')], {}, 'SUCCESS');
+    await none([xlm('5000')], {}, 'FAILED');
   });
 });

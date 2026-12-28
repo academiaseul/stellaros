@@ -55,7 +55,7 @@
       ]
     }
   },
-  "explanationHash": "293a5e61c99995e435a876a71bdd4144c16b0a497aa200284f5d4e7aef4e0b2a",
+  "explanationHash": "e084aa6708fa662318e9ecc521ef913103a983e02881502b7633d5f3dbcfbfae",
   "explanation": {
     "version": "0.1.0",
     "network": "testnet",
@@ -108,7 +108,7 @@
       {
         "code": "BUMP_SEQUENCE",
         "severity": "caution",
-        "message": "Moves GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR's sequence number to 2000; every pending transaction with a lower sequence number becomes invalid.",
+        "message": "Moves GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR's sequence number to 2000; every pending transaction numbered 2000 or lower becomes invalid.",
         "opIndex": 0
       }
     ],

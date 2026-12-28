@@ -249,6 +249,14 @@ describe('a transaction already on the ledger', () => {
     expect(j.verdict.level).toBe('review');
     expect(j.verdict.reasons).toEqual([{ severity: 'caution', code: 'TX_FAILED', message: expect.stringContaining('failed (txFailed)') }]);
   });
+  it('--check-accounts: more XLM than the sender has is block (2), one that fits is clear (0)', async () => {
+    const show = (amount: string) => run([tx([Operation.payment({ destination: G(2), asset: Asset.native(), amount })]).xdr, '--check-accounts'], io(both({ ledger: healthy() })));
+    const over = await show('5000');
+    expect(over.code).toBe(2);
+    expect(over.stdout).toMatch(/^VERDICT: BLOCK/);
+    expect(over.stdout).toContain('can send at most 999 XLM now');
+    expect((await show('500')).code).toBe(0);
+  });
   it('--check-accounts: a failed transaction is never said to have created an account', async () => {
     const t = tx([Operation.createAccount({ destination: G(3), startingBalance: '5' }), Operation.payment({ destination: G(3), asset: Asset.native(), amount: '1' }), Operation.bumpSequence({ bumpTo: '1', source: G(3) })]);
     const show = async (over: Record<string, unknown>) => (await run([t.hash, '--check-accounts'], io(both({ ledger: healthy(), txs: { [t.hash]: recorded(t.xdr, over) } })))).stdout;
