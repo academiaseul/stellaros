@@ -301,6 +301,51 @@ const cases: { name: string; build: () => Transaction | ReturnType<typeof Transa
       ).build(),
     context: baseCtx,
   },
+  {
+    name: 'manage-sell-offer-usdc-for-xlm',
+    build: () => bounded(builder().addOperation(Operation.manageSellOffer({ selling: USDC, buying: Asset.native(), amount: '500', price: '8' }))).build(),
+    context: baseCtx,
+  },
+  {
+    name: 'path-payment-strict-send-conversion',
+    build: () =>
+      bounded(
+        builder().addOperation(
+          Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: '1200', destination: payee.publicKey(), destAsset: USDC, destMin: '100', path: [] }),
+        ),
+      ).build(),
+    context: baseCtx,
+  },
+  {
+    // The issuer authorises a holder: the operation must come from the asset's issuer.
+    name: 'set-trustline-flags-authorise',
+    build: () =>
+      bounded(builder(issuer.publicKey()).addOperation(Operation.setTrustLineFlags({ trustor: payee.publicKey(), asset: USDC, flags: { authorized: true } }))).build(),
+    context: baseCtx,
+  },
+  {
+    // Only an issuer that has clawback switched on can do this, so the context says it has.
+    name: 'clawback-usdc',
+    build: () => bounded(builder(issuer.publicKey()).addOperation(Operation.clawback({ asset: USDC, from: payee.publicKey(), amount: '250' }))).build(),
+    context: { ...baseCtx, assets: [{ code: 'USDC', issuer: issuer.publicKey(), verified: true, homeDomain: 'issuer.example', flags: { authRevocable: true, authClawbackEnabled: true } }] },
+  },
+  {
+    name: 'bump-sequence',
+    build: () => bounded(builder().addOperation(Operation.bumpSequence({ bumpTo: '2000' }))).build(),
+    context: baseCtx,
+  },
+  {
+    // The vault pays the new account's reserve, so the account can start with 0 XLM. The new account signs too, to end the sponsorship.
+    name: 'sponsored-create-account',
+    build: () =>
+      bounded(
+        builder()
+          .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: newVault.publicKey() }))
+          .addOperation(Operation.createAccount({ destination: newVault.publicKey(), startingBalance: '0' }))
+          .addOperation(Operation.endSponsoringFutureReserves({ source: newVault.publicKey() })),
+      ).build(),
+    context: baseCtx,
+  },
 ];
 
 describe('golden corpus', () => {

@@ -11,7 +11,7 @@
  * exist, does it hold a trustline for the asset, does it require a memo), the account a "create
  * account" creates and the one a closed account's XLM goes to (do they exist), the issuer of
  * every asset the transaction names anywhere (can it freeze or claw back), and for a fee-bump the
- * account paying the fee. The servers see the
+ * account paying the fee. The signing accounts' XLM is compared with the XLM they send. The servers see the
  * visitor's IP address, those account IDs and which asset each destination is checked for (the
  * request asks for the destination's trustline and memo setting), so they can tell who is likely
  * paying whom in which asset. They do not see the amounts, the memo or the transaction itself.
@@ -19,7 +19,7 @@
  * signer setup is described with the vault rules (packages/policy).
  */
 import { Asset, Keypair, SignerKey, StrKey, xdr } from '@stellar/stellar-sdk';
-import { formatClassic } from '@stellaros/money';
+import { formatClassic, parseUnits } from '@stellaros/money';
 import type { AccountSnapshot, AddressView, AssetSnapshot, AssetView, DestinationSnapshot, ExplainContext, Explanation } from '@stellaros/explainer';
 import { checkSignerConfig, type SignerConfig, type SignerKind } from '@stellaros/policy';
 import { assetIdentity, KNOWN_ISSUERS_NOTE } from './assets.js';
@@ -143,6 +143,21 @@ export function decodeAccount(address: string, xdrB64: string): AccountState {
     ...(home ? { homeDomain: home } : {}),
     flags: { authRequired: (flags & 1) !== 0, authRevocable: (flags & 2) !== 0, authImmutable: (flags & 4) !== 0, authClawbackEnabled: (flags & 8) !== 0 },
   };
+}
+
+/** The network's base reserve (0.5 XLM on mainnet and testnet), in stroops. */
+const BASE_RESERVE = 5_000_000n;
+
+/**
+ * An account's XLM in stroops, and how much of it cannot be sent: the reserve for the account and
+ * for each entry it pays for, and what its open offers have promised to sell.
+ */
+function xlmOf(xdrB64: string): { balance: bigint; held: bigint } {
+  const a = entry(xdrB64, 'account').account as Plain;
+  const v1 = a.ext.type === 'v1' ? (a.ext.v1 as Plain) : undefined;
+  const v2 = v1?.ext.type === 'v2' ? (v1.ext.v2 as Plain) : undefined;
+  const entries = 2 + a.numSubEntries + (v2?.numSponsoring ?? 0) - (v2?.numSponsored ?? 0);
+  return { balance: a.balance as bigint, held: BigInt(entries) * BASE_RESERVE + ((v1?.liabilities.selling as bigint | undefined) ?? 0n) };
 }
 
 /** One pasted account, read from both servers. `undefined` when it does not exist on the network. */
@@ -473,6 +488,59 @@ function sequenceFinding(e: Explanation, account: bigint, now: number, latestLed
   return { severity: 'info', text: `${ok}: it can be submitted now, once it has the signatures.${until}` };
 }
 
+/** Operations that never add XLM to an account, but can free part of its reserve or cancel its offers. */
+const FREES_ONLY = new Set(['setOptions', 'changeTrust', 'manageData', 'bumpSequence', 'setTrustLineFlags', 'allowTrust', 'beginSponsoringFutureReserves', 'endSponsoringFutureReserves', 'revokeSponsorship']);
+
+/**
+ * XLM payments, and new accounts, that the sending account cannot cover with the balance it has
+ * now. It speaks only when the shortfall is certain. XLM paid in by an earlier operation counts;
+ * after an operation that can free reserve or cancel offers, the whole balance counts; and after
+ * any other kind (an exchange, a claimable balance, a closure, a contract call) the balance is not known, so
+ * nothing more is said. Fees are left out, and so are other assets: the sender's trustline is not read.
+ */
+function shortfalls(e: Explanation, stateOf: (g: string) => { balance: bigint; held: bigint } | undefined): Fact[] {
+  const out: Fact[] = [];
+  /** What earlier operations of this transaction sent (below zero) or paid in, per account. */
+  const moved = new Map<string, bigint>();
+  let freed = false;
+  for (const op of e.operations) {
+    if (FREES_ONLY.has(op.type)) {
+      freed = true;
+      continue;
+    }
+    if (op.type !== 'payment' && op.type !== 'createAccount') break;
+    if (op.type === 'payment' && (op.fields.asset as AssetView).kind !== 'native') {
+      // A contract token could be anything; a classic asset moves no XLM.
+      if (isClassic(op.fields.asset)) continue;
+      break;
+    }
+    const from = baseOf(op.source);
+    const to = baseOfField(op.fields.destination);
+    const text = (op.type === 'payment' ? op.fields.amount : op.fields.startingBalance) as string;
+    if (text.startsWith('-')) break; // malformed: the network refuses it, and there is nothing to compare
+    const amount = parseUnits(text); // 0 is allowed: a sponsored new account can start with nothing
+    if (!from || from === to || amount === 0n) continue; // paying itself, or nothing, moves nothing
+    const state = stateOf(from);
+    if (state) {
+      const before = moved.get(from) ?? 0n;
+      const has = state.balance + before;
+      const left = freed ? has : has - state.held;
+      const can = left > 0n ? left : 0n;
+      if (amount > can) {
+        const why = [freed || !state.held ? '' : `${formatClassic(state.held)} XLM is held back as reserve or for its open offers`, before === 0n ? '' : 'earlier operations of this transaction are counted'].filter(Boolean).join('; ');
+        out.push({
+          severity: 'danger',
+          text: `Operation ${op.index + 1} sends ${formatClassic(amount)} XLM from ${from}, which can send at most ${formatClassic(can)} XLM now (balance ${formatClassic(state.balance)} XLM${why ? `; ${why}` : ''}): the transaction will fail unless more XLM arrives or is freed first.`,
+        });
+        break; // nothing after this operation runs
+      }
+    }
+    moved.set(from, (moved.get(from) ?? 0n) - amount);
+    if (to) moved.set(to, (moved.get(to) ?? 0n) + amount);
+  }
+  return out;
+}
+
 /**
  * Read everything the transaction touches and turn it into context for the Explainer, the signer
  * facts for each signing account, and the findings only this step can make.
@@ -544,6 +612,13 @@ export async function checkAccounts(e: Explanation, network: Net, opts: ReadOpti
 
   const srcState = src ? account(src) : undefined;
   if (srcState && !opts.recorded) findings.push(sequenceFinding(e, srcState.sequence, opts.now ?? Math.floor(Date.now() / 1000), latestLedger));
+  // A recorded transaction already ran: today's balance says nothing about it.
+  if (!opts.recorded)
+    for (const f of shortfalls(e, (g) => {
+      const x = got.get(accountKey(g));
+      return x ? xlmOf(x) : undefined;
+    }))
+      find(f.severity, f.text);
 
   // Accounts that are created, and accounts that receive a closed account's XLM. For a recorded
   // transaction these say nothing: the account it created exists today because of it.

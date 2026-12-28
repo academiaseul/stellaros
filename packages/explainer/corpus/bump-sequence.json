@@ -1,0 +1,117 @@
+{
+  "name": "bump-sequence",
+  "network": "testnet",
+  "input": {
+    "xdr": "AAAAAgAAAACKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXAAAAGQAAAAAAAAD6QAAAAEAAAAAAAAAAAAAAABqsUmQAAAAAAAAAAEAAAAAAAAACwAAAAAAAAfQAAAAAAAAAAA=",
+    "context": {
+      "now": 1790000000,
+      "assets": [
+        {
+          "code": "USDC",
+          "issuer": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+          "verified": true,
+          "homeDomain": "issuer.example",
+          "flags": {
+            "authRevocable": true,
+            "authClawbackEnabled": false
+          }
+        }
+      ],
+      "accounts": [
+        {
+          "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+          "thresholds": {
+            "low": 4,
+            "medium": 4,
+            "high": 8
+          },
+          "signers": [
+            {
+              "key": "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U",
+              "weight": 2
+            },
+            {
+              "key": "GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG",
+              "weight": 2
+            },
+            {
+              "key": "GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN",
+              "weight": 3
+            },
+            {
+              "key": "GCFIOX77D2ZYIUKXPLGVV7XEAVCWK2G5PSE6BEEGHICVPPD26SPRPPVB",
+              "weight": 3
+            },
+            {
+              "key": "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57",
+              "weight": 3
+            },
+            {
+              "key": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "explanationHash": "e084aa6708fa662318e9ecc521ef913103a983e02881502b7633d5f3dbcfbfae",
+  "explanation": {
+    "version": "0.1.0",
+    "network": "testnet",
+    "txHash": "a98ffa942488253ce3a70b2cc98b8cee3d63da93c8c19274d61a536923002597",
+    "envelope": {
+      "kind": "transaction",
+      "source": {
+        "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "kind": "account"
+      },
+      "maxFee": {
+        "stroops": "100",
+        "xlm": "0.00001"
+      },
+      "sequence": "1001",
+      "memo": {
+        "type": "none"
+      },
+      "preconditions": {
+        "maxTime": "2026-09-21T15:13:20.000Z"
+      },
+      "signatureCount": 0
+    },
+    "operations": [
+      {
+        "index": 0,
+        "type": "bumpSequence",
+        "source": {
+          "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+          "kind": "account"
+        },
+        "sourceIsTxSource": true,
+        "threshold": "low",
+        "summary": "Bump GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR's sequence number to 2000.",
+        "fields": {
+          "bumpTo": "2000"
+        },
+        "fullyExplained": true
+      }
+    ],
+    "thresholds": [
+      {
+        "account": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+        "required": "low",
+        "weightNeeded": 4,
+        "weightPresent": 0
+      }
+    ],
+    "warnings": [
+      {
+        "code": "BUMP_SEQUENCE",
+        "severity": "caution",
+        "message": "Moves GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR's sequence number to 2000; every pending transaction numbered 2000 or lower becomes invalid.",
+        "opIndex": 0
+      }
+    ],
+    "completeness": "full"
+  }
+}
