@@ -403,7 +403,7 @@ function explainOperation(op: OperationRecord, index: number, tx: Transaction, c
       );
     }
     case 'bumpSequence': {
-      warn('BUMP_SEQUENCE', 'caution', `Moves ${who}'s sequence number to ${op.bumpTo}; every pending transaction with a lower sequence number becomes invalid.`);
+      warn('BUMP_SEQUENCE', 'caution', `Moves ${who}'s sequence number to ${op.bumpTo}; every pending transaction numbered ${op.bumpTo} or lower becomes invalid.`);
       return done('low', `Bump ${who}'s sequence number to ${op.bumpTo}.`, { bumpTo: op.bumpTo });
     }
     case 'createClaimableBalance': {
