@@ -1,0 +1,136 @@
+{
+  "name": "clawback-usdc",
+  "network": "testnet",
+  "input": {
+    "xdr": "AAAAAgAAAADKk6wXBRhwcdZ7g8f/Dv6BCOjsRTBXXXcmh5Mz29q+fAAAAGQAAAAAAAAD6QAAAAEAAAAAAAAAAAAAAABqsUmQAAAAAAAAAAEAAAAAAAAAEwAAAAFVU0RDAAAAAMqTrBcFGHBx1nuDx/8O/oEI6OxFMFdddyaHkzPb2r58AAAAABOY9ixtGkV8UbpqS189vS9p/KkyFiGNyJl+QWvRfZPKAAAAAJUC+QAAAAAAAAAAAA==",
+    "context": {
+      "now": 1790000000,
+      "assets": [
+        {
+          "code": "USDC",
+          "issuer": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+          "verified": true,
+          "homeDomain": "issuer.example",
+          "flags": {
+            "authRevocable": true,
+            "authClawbackEnabled": true
+          }
+        }
+      ],
+      "accounts": [
+        {
+          "address": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+          "thresholds": {
+            "low": 4,
+            "medium": 4,
+            "high": 8
+          },
+          "signers": [
+            {
+              "key": "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U",
+              "weight": 2
+            },
+            {
+              "key": "GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG",
+              "weight": 2
+            },
+            {
+              "key": "GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN",
+              "weight": 3
+            },
+            {
+              "key": "GCFIOX77D2ZYIUKXPLGVV7XEAVCWK2G5PSE6BEEGHICVPPD26SPRPPVB",
+              "weight": 3
+            },
+            {
+              "key": "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57",
+              "weight": 3
+            },
+            {
+              "key": "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+              "weight": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "explanationHash": "b43a4677e24485b1d3896b9da9d9450609338edda271447ce4630e39c490f90e",
+  "explanation": {
+    "version": "0.1.0",
+    "network": "testnet",
+    "txHash": "012e34de448b4b038dcb450a81f6bb0b982d1cdd8aa8acdb39ea02ed7972fba7",
+    "envelope": {
+      "kind": "transaction",
+      "source": {
+        "address": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+        "kind": "account"
+      },
+      "maxFee": {
+        "stroops": "100",
+        "xlm": "0.00001"
+      },
+      "sequence": "1001",
+      "memo": {
+        "type": "none"
+      },
+      "preconditions": {
+        "maxTime": "2026-09-21T15:13:20.000Z"
+      },
+      "signatureCount": 0
+    },
+    "operations": [
+      {
+        "index": 0,
+        "type": "clawback",
+        "source": {
+          "address": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+          "kind": "account"
+        },
+        "sourceIsTxSource": true,
+        "threshold": "medium",
+        "summary": "Claw back 250 USDC (issuer GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP) from GAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UVOE.",
+        "fields": {
+          "asset": {
+            "kind": "classic",
+            "code": "USDC",
+            "issuer": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP"
+          },
+          "amount": "250",
+          "from": {
+            "address": "GAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UVOE",
+            "kind": "account"
+          }
+        },
+        "fullyExplained": true
+      }
+    ],
+    "thresholds": [
+      {
+        "account": "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+        "required": "medium"
+      }
+    ],
+    "warnings": [
+      {
+        "code": "ASSET_CLAWBACK_ENABLED",
+        "severity": "caution",
+        "message": "The issuer of USDC can claw back (take back) this asset.",
+        "opIndex": 0
+      },
+      {
+        "code": "ASSET_REVOCABLE",
+        "severity": "caution",
+        "message": "The issuer of USDC can freeze holders' balances.",
+        "opIndex": 0
+      },
+      {
+        "code": "CLAWBACK",
+        "severity": "caution",
+        "message": "As issuer, takes 250 USDC (issuer GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP) back from GAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UVOE.",
+        "opIndex": 0
+      }
+    ],
+    "completeness": "full"
+  }
+}
