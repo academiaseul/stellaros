@@ -168,12 +168,38 @@ Try it: **[stellaros.org/demo/](https://stellaros.org/demo/)**. The whole flow r
 
 Treasury Console existed before both hackathons and is not submitted as new work in either entry. Since 21 December 2026 its source is in this repository under Apache-2.0, published as one snapshot (see "The whole project" above); before that date only the Explainer, the money package and the vault rules (`packages/policy`) were here.
 
-## Run it locally
+## How to run
 
-Node 22:
+**Nothing to install:** the Explainer is live at https://stellaros.org/explain/ and the Treasury Console demo at https://stellaros.org/demo/.
+
+**On your computer** you need Node 22 and git. No environment variables, accounts or keys are needed for anything in this table.
 
 ```bash
+git clone https://github.com/academiaseul/stellaros
+cd stellaros
 npm ci
+```
+
+| What you want | Command | Then |
+| --- | --- | --- |
+| The Explainer page | `npm run build && npm run preview` | open http://127.0.0.1:8790 |
+| The Explainer as a command | `npx stellaros-explain --help` | see "Command line" below |
+| The whole website, with the demo | `npm run start -w @stellaros/site` | open http://127.0.0.1:8850 |
+| The API, the console and the signing page | `npm run demo -w @stellaros/api`, and in a second terminal `npm run start -w @stellaros/signer` | open http://127.0.0.1:8788, sign in as `ana@demo.test`; the sign-in link is printed in the first terminal |
+| All the checks | `npm run check` | type check and every test, no network |
+| A vault and a two-person payment on the real testnet | `npm run e2e-api -w @stellaros/spikes` | it makes throwaway test accounts and prints the transaction hash |
+
+Running the API as a real server does need settings; they are listed, without values, in [apps/api/.env.example](apps/api/.env.example).
+
+### What is real, simulated or unfinished
+
+- **Real:** the Explainer reads real transactions, accounts and prices from public Stellar servers, on mainnet and testnet. The payment engine creates vaults and confirms payments on testnet (transactions under "On testnet: our own transactions" below).
+- **Simulated:** the Treasury Console demo in the browser and the local console above use a made-up chain, so their payments are not on any Stellar network. The automated tests use fake servers.
+- **Unfinished:** the payment system is testnet only, with no independent security review. There is no hosted service to sign up for, the SDK is not on npm, and signing with a Ledger is not built.
+
+### The Explainer, step by step
+
+```bash
 npm run build     # the static site, in apps/explain-web/static-dist/
 npm run preview   # serves it at http://127.0.0.1:8790 with the same security headers
 ```
@@ -337,6 +363,15 @@ This project is also entered in **Stellar Hacks: Full Orbit** (DoraHacks, sponso
 **Open-sourced, not built, during Full Orbit.** On 21 December 2026 we published the rest of the project (the payment engine, the API, the console, the signing page, the database, the audit log and the browser demo; see "The whole project" above) as a fresh snapshot under Apache-2.0, after a security audit of its code and history. That code existed before 14 December and is not part of what we submit as new work; the release work (the audit, the merge into one repository, the license, `SECURITY.md`, `CONTRIBUTING.md` and the docs) was done during Full Orbit.
 
 **Brought over, not built, during Full Orbit.** On 14 December 2026 we copied `packages/policy` (the vault rules: 330 lines and 29 tests) from the larger private project this Explainer comes from, without its history. It existed before 14 December and is not part of what we submit as new work. We brought it over because the next feature, account checks ("who can sign for this account, and is that setup safe?"), builds on it: the account checks listed above use its lockout rule.
+
+**On testnet: our own transactions** (28 December 2026). The project's automated testnet run (`npm run e2e-api -w @stellaros/spikes`) created a vault with five signers, proposed a payment through the API, collected two approvals, submitted it and confirmed it. The payment engine it exercises existed before 14 December; the hash lookup and account checks that explain it here were built during Full Orbit.
+
+| What | Transaction hash | Result |
+| --- | --- | --- |
+| The vault is created: one account, five signers, thresholds 4 / 4 / 8 | [`4c149993…2b47bfef`](https://stellar.expert/explorer/testnet/tx/4c1499931b1cf36322c295059c99d2fd29336d2c25d9e9648e663a7c2b47bfef) | succeeded in ledger 6491379; the Explainer flags it with 6 serious warnings, because it sets who can sign for the account |
+| A payment of 7.25 XLM from the vault, with two approvers' signatures | [`eabc21a8…867dea7a`](https://stellar.expert/explorer/testnet/tx/eabc21a822acb3184b3e7efd9690e14b7d9be5493c8463a34898caa3867dea7a) | succeeded in ledger 6491380 |
+
+The vault is [`GCFY2FE3…B4J4IAT`](https://stellar.expert/explorer/testnet/account/GCFY2FE3RS3QFWLSB2NFTVZYDRAC2ETAHFRGBNSZSWODBCNJKB4J4IAT). To check it yourself, paste its ID into the Explainer with the network set to testnet: no single key can pay, and a payment needs at least two signatures. Until about 4 January 2027 you can also paste either hash. StellarOS has no contract of its own; the contracts it reads are listed under "Where Stellar is used".
 
 **Evidence: real transactions explained by their hash** (14 December 2026). The servers keep these for about 7 days; stellar.expert keeps them longer.
 
