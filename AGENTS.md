@@ -26,6 +26,7 @@ npm install
 npm run check                       # typecheck + every test. Must pass, with nothing skipped.
 npm run build                       # the static page; has its own guards
 npm run check:static                # after a build: script hash, security policy, no secret keys
+npm run preview                     # after a build: the Explainer at http://127.0.0.1:8790
 npx vitest run packages/lookup      # one package while you work
 npx stellaros-explain --help        # the command
 ```
