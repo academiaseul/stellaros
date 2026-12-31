@@ -450,7 +450,7 @@ function App() {
           <button class="ghost small jump" onClick={() => jumpTo('guide-title')}>Back to the guide <span aria-hidden="true">↑</span></button>
         </section>
       </div>
-      <footer class="foot muted">StellarOS Treasury Console, developed by Quorelia. Independent software; not affiliated with, sponsored or endorsed by the Stellar Development Foundation. Addresses and keys here exist only in this simulation.</footer>
+      <footer class="foot muted">StellarOS Treasury Console, developed by <a href="https://www.quorelia.org/" rel="noopener">Quorelia</a>. Independent software; not affiliated with, sponsored or endorsed by the Stellar Development Foundation. Addresses and keys here exist only in this simulation.</footer>
     </>
   );
 }

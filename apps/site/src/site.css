@@ -549,8 +549,8 @@ section.block { padding-block: var(--section); }
 .foot-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); gap: var(--s-6); }
 .foot-brand { display: grid; gap: var(--s-4); align-content: start; }
 .foot-brand p { color: var(--fg-3); font-size: 13.5px; max-width: 28em; }
-.foot-contact a { color: var(--fg-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
-.foot-contact a:hover { color: var(--fg); }
+.foot-contact a, .foot-brand p a, #team p a { color: var(--fg-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.foot-contact a:hover, .foot-brand p a:hover, #team p a:hover { color: var(--fg); }
 .foot h2 { font: 500 11px/1.4 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-3); margin-bottom: var(--s-4); }
 .foot ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 14px; }
 .foot ul a { color: var(--fg-2); transition: color var(--fast) var(--ease); }
